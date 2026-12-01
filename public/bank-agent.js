@@ -9,7 +9,7 @@
   const intentNames = { balance: "Balance inquiry", dispute: "Missing card payment", hours: "Branch hours", lost_card: "Lost card",
     technician: "Internet outage / technician visit", prescription: "Prescription status / delivery", help: "Help / clarification" };
   const tools = { get_balance: "Balance lookup", get_dispute_status: "Dispute lookup", get_branch_hours: "Branch-hours lookup",
-    verify_demo_customer: "Demo verification", get_outage_ticket: "Outage ticket lookup",
+    verify_demo_customer: "Number confirmation", get_outage_ticket: "Outage ticket lookup",
     get_prescription_delivery: "Prescription and delivery lookup", confirm_demo_slot: "Demo slot confirmation" };
   const labels = { si: "si", ta: "ta", en: "en" };
   const sampleAccount = "0045889210";
@@ -72,13 +72,14 @@
     get("sample-note").textContent = archived
       ? "The recording is in Sinhala. Use the reference transcript to compare the same workflow with speech recognition skipped."
       : "Audio mode reads this synthetic caller turn, then streams it to the selected recognizer.";
-    for (const name of [...configurations, "sample-text-action", "send", "code", "verify", "correct", "replay-voice", "demo-account", "confirm-slot"]) {
+    for (const name of [...configurations, "sample-text-action", "send", "verify", "correct", "replay-voice", "demo-account", "confirm-slot"]) {
       get(name).disabled = Boolean(active);
     }
     get("sample-audio").disabled = Boolean(active) || !canUseStt() || (!archived && !cloudVoiceForSample());
     get("mic").disabled = Boolean(active) || !canUseStt() || !navigator.mediaDevices?.getUserMedia;
     get("stop").hidden = !active?.liveCall;
     get("mic").hidden = Boolean(active?.liveCall);
+    get("conversation-panel").toggleAttribute("data-live-call", Boolean(active?.liveCall));
   }
 
   function utterance(role, message, language) {
@@ -114,7 +115,7 @@
       ].filter(Boolean).join(" · ");
     }
     get("tool-trace").textContent = [
-      result.verified ? `Demo ${result.verifiedKind && result.verifiedKind !== "account" ? "NIC" : "account"} verified · ending ${result.verified.slice(-4)}` : "",
+      result.verified ? `${result.verifiedKind && result.verifiedKind !== "account" ? "NIC" : "Account"} confirmed · ending ${result.verified.slice(-4)}` : "",
       result.tool ? `${tools[result.tool.name] || result.tool.name} · ${result.tool.status}. ${result.tool.result}` : "No database lookup required for this turn.",
     ].filter(Boolean).join(" · ");
   }
@@ -220,14 +221,13 @@
   }
 
   async function sendTurn(run, data) {
-    status(data.confirmSlot ? "Confirming the demo slot…" : data.demoCode === undefined ? "Preparing the agent reply…" : "Checking the demo code…");
+    status(data.confirmSlot ? "Confirming the slot…" : "Preparing the agent reply…");
     const result = await post("/api/bank-agent", { language: run.config.language, session, ...data }, AbortSignal.any([run.signal, AbortSignal.timeout(12000)]));
     run.signal.throwIfAborted();
     session = result.session;
     if (run.liveCall && data.transcript) {
-      const message = result.spokenCode ? "Demo verification code" : data.transcript;
-      get("raw").textContent = message;
-      utterance("Caller", message, run.config.language);
+      get("raw").textContent = data.transcript;
+      utterance("Caller", data.transcript, run.config.language);
     }
     get("verification").hidden = !result.confirmation;
     const needsClarification = result.tool?.status === "Clarification needed";
@@ -235,7 +235,8 @@
     if (needsClarification && run.config.scenario === "southern_accent" && result.intent === "technician") correctionText = "Tomorrow at 10:30.";
     if (needsClarification && run.config.scenario === "upcountry_accent" && result.intent === "prescription") correctionText = "Phone number 071 458 9920. Delivery before 11:00.";
     if (needsClarification && run.config.scenario === "urban_fast" && result.intent === "dispute") correctionText = "The amount is LKR 28,550.";
-    get("demo-account").hidden = Boolean(!correctionText && (result.confirmation || result.tool?.status !== "Waiting for verification"));
+    const waitsForNumber = ["Waiting for confirmation", "Number not found"].includes(result.tool?.status);
+    get("demo-account").hidden = Boolean(!correctionText && (result.confirmation || !waitsForNumber));
     fallbackIdentity = result.intent === "prescription" ? "196523401198"
       : result.intent === "dispute" && run.config.scenario === "urban_fast" ? "942561235V" : sampleAccount;
     get("demo-account").textContent = correctionText ? "Use demo clarification"
@@ -244,7 +245,6 @@
     get("slot").hidden = !result.offer;
     get("slot-label").textContent = result.offer ? `Tomorrow at ${result.offer.time}` : "";
     get("confirmation").textContent = result.confirmation ? [...result.confirmation].join(" ") : "";
-    get("code").value = "";
     showTrace(result);
     utterance("Agent", result.reply, run.config.language);
     lastReply = result.reply;
@@ -401,7 +401,7 @@
         prompt = "Listening…";
         try {
           const text = await hearCaller(run, worklet.port);
-          if (text) await sendTurn(run, { transcript: text, liveCall: true });
+          if (text) await sendTurn(run, { transcript: text });
           else prompt = "I didn’t catch that. Try saying it again…";
         } catch (error) {
           run.signal.throwIfAborted();
@@ -432,7 +432,6 @@
     clearVoice();
     get("log").replaceChildren();
     get("message").value = "";
-    get("code").value = "";
     get("verification").hidden = true;
     get("slot").hidden = true;
     get("demo-account").hidden = true;
@@ -469,11 +468,7 @@
     get("message").value = "";
     void textTurn(text);
   });
-  get("verify-form").addEventListener("submit", (event) => {
-    event.preventDefault();
-    const code = get("code").value.trim();
-    if (/^\d{4}$/.test(code)) void operate((run) => sendTurn(run, { demoCode: code }));
-  });
+  get("verify").addEventListener("click", () => textTurn("Yes, that’s right.", "Number confirmation", "en"));
   get("demo-account").addEventListener("click", () => {
     if (correctionText) {
       void textTurn(correctionText, "Demo clarification entered as text", "en");
@@ -484,11 +479,7 @@
   });
   get("confirm-slot").addEventListener("click", () => operate((run) => sendTurn(run, { confirmSlot: true })));
   get("correct").addEventListener("click", () => {
-    get("verification").hidden = true;
-    get("demo-account").hidden = false;
-    get("code").value = "";
-    status(`Say the full number again, or type a demo ID such as ${fallbackIdentity}.`);
-    get("message").focus();
+    void textTurn("No, that’s wrong.", "Number correction", "en")?.then(() => get("message").focus());
   });
   get("replay-voice").addEventListener("click", () => {
     if (lastReply) void operate((run) => speak(lastReply, run));

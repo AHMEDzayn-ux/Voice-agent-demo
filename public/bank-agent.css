@@ -13,6 +13,7 @@
 .bank-section-header h2 { margin: 0; font-size: 1.23rem; }
 .bank-call { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
 .bank-call .bank-meta { margin: 0; }
+.bank-conversation[data-live-call] :is(.bank-message, .bank-verification) { display: none; }
 .bank-hangup { color: #fff; background: #9d3028; border-color: #9d3028; }
 .bank-hangup:hover { background: #81261f; }
 .bank-sample, .bank-verification { background: #eaf0e4; border: 1px solid var(--line); border-radius: 9px; padding: 11px; }
@@ -35,8 +36,7 @@
 .bank-verification h3 { font-size: 1rem; margin-bottom: 2px; }
 .bank-message { margin-top: 12px; }
 .bank-message label { display: block; font-size: .87rem; font-weight: 700; margin-bottom: 5px; }
-.bank-message input, .bank-verification input { min-width: 9rem; flex: 1; border: 1px solid var(--line); border-radius: 7px; min-height: 37px; padding: 6px 8px; color: var(--ink); }
-.bank-verification input { flex: 0 1 5rem; min-width: 4rem; max-width: 5rem; }
+.bank-message input { min-width: 9rem; flex: 1; border: 1px solid var(--line); border-radius: 7px; min-height: 37px; padding: 6px 8px; color: var(--ink); }
 .bank-meta { color: var(--muted); font-size: .85rem; line-height: 1.5; margin: 8px 0 0; }
 .bank-trace dl { margin: 0; }
 .bank-trace dl > div { border-bottom: 1px solid var(--line); padding: 10px 0; min-width: 0; }

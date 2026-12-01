@@ -18,15 +18,15 @@ Import this repository and deploy `main`. Use **Other** if Vercel asks for a fra
 
 ### Banking agent demo
 
-Choose a recognition provider and reply voice, then select **Start call** to speak with the agent. The microphone detects a pause at the end of each question and resumes listening after the agent speaks. Say the demo code digit by digit when asked, or say “yes” to confirm an offered slot. Select **End call** to stop.
+Choose a recognition provider and reply voice, then select **Start call**. The microphone detects pauses and resumes listening after the agent speaks. When the agent reads back a number, say “yes” or repeat the correct number. Say “yes” to accept an offered slot. Select **End call** to stop.
 
 Open **Banking agent** and select a recorded call, recording version, recognition provider, and reply voice. The three Sinhala recordings are available in original or clean, telephone, telephone with fan noise, and telephone with office noise versions. **Use reference transcript** sends the supplied transcript directly to the same agent so you can compare it with the speech-recognition run.
 
-- **Fast urban** checks the missing card payment using demo NIC `942561235V` or bank account `0045889210` and code `2468`.
-- **Southern** looks up an internet outage ticket after verifying account `0045889210` with code `2468`. The agent can offer a technician visit and confirm it in the demo session.
-- **Upcountry** checks whether the prescription was received and offers a slot based on the requested delivery deadline. Use demo NIC `196523401198` and code `8642`. Delivery confirmation stays in the demo session.
+- **Fast urban** checks the missing card payment using demo NIC `942561235V` or bank account `0045889210`.
+- **Southern** looks up an internet outage ticket after the caller confirms account `0045889210`. The agent can offer a technician visit and confirm it in the demo session.
+- **Upcountry** checks whether the prescription was received and offers a slot based on the requested delivery deadline. Use demo NIC `196523401198`. Delivery confirmation stays in the demo session.
 
-The generated caller samples cover balance, payment dispute status, and branch hours. Branch hours requires no identity verification.
+The generated caller samples cover balance, payment dispute status, and branch hours. Branch hours is available without an account number.
 
 The demo holds two synthetic accounts and uses read-only lookups. Provider keys stay on the server. The optional `BANK_DEMO_SECRET` signs the expiring demo session if provided. Otherwise the server derives a separate signing key from its configured provider credentials. A deployment with no credentials can still run text and synthetic lookups within the same worker.
 

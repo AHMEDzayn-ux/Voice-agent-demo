@@ -35,7 +35,7 @@
         <h2>Customer service voice agent</h2>
         <p>Talk to the agent in a live mic call, or play a recorded call and inspect the pipeline.</p>
       </div>
-      <p class="bank-safety">This demo uses synthetic records. Use the supplied demo IDs and codes below.</p>
+      <p class="bank-safety">This demo uses synthetic records. The sample account numbers and NICs are listed below.</p>
     </section>
     <section class="bank-controls console" aria-label="Demo setup">
       <div class="bank-selects">
@@ -68,7 +68,7 @@
       <p class="player-status" id="bank-availability">Checking configured speech providers…</p>
     </section>
     <div class="bank-workspace">
-      <section class="bank-panel bank-conversation" aria-labelledby="bank-conversation-title">
+      <section id="bank-conversation-panel" class="bank-panel bank-conversation" aria-labelledby="bank-conversation-title">
         <header class="bank-section-header"><h2 id="bank-conversation-title">Conversation</h2><button type="button" id="bank-reset" class="bank-button bank-secondary">Reset demo</button></header>
         <div class="bank-call">
           <button type="button" id="bank-mic" class="bank-button bank-primary">Start call</button>
@@ -87,13 +87,11 @@
         <ol id="bank-log" class="bank-log" aria-live="polite" aria-label="Caller and agent conversation"></ol>
         <div id="bank-verification" class="bank-verification" hidden>
           <h3 id="bank-confirm-title">Confirm the account</h3>
-          <p>Heard <strong id="bank-confirmation"></strong>. Check every digit before lookup.</p>
-          <form id="bank-verify-form" class="bank-actions">
-            <label for="bank-code">Demo code</label>
-            <input id="bank-code" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required>
-            <button id="bank-verify" type="submit" class="bank-button bank-primary">Confirm &amp; verify</button>
+          <p>Heard <strong id="bank-confirmation"></strong>. Is that right?</p>
+          <div class="bank-actions">
+            <button id="bank-verify" type="button" class="bank-button bank-primary">Yes, that’s right</button>
             <button id="bank-correct" type="button" class="bank-button bank-secondary">Correct the number</button>
-          </form>
+          </div>
         </div>
         <div id="bank-slot" class="bank-verification" hidden>
           <h3>Offered demo slot</h3>
@@ -120,8 +118,8 @@
           <div><dt>4. Reply and voice output</dt><dd id="bank-tts-trace">Waiting for an agent reply.</dd></div>
         </dl>
         <details class="bank-accounts" open>
-          <summary>Demo IDs and codes</summary>
-          <p>Bank / internet account <code>0045889210</code> · code <code>2468</code><br>Bank dispute NIC <code>942561235V</code> · code <code>2468</code><br>Clinic NIC <code>196523401198</code> · code <code>8642</code><br>Second bank account <code>0073114206</code> · code <code>1357</code></p>
+          <summary>Sample account numbers and NICs</summary>
+          <p>Bank / internet account <code>0045889210</code><br>Bank dispute NIC <code>942561235V</code><br>Clinic NIC <code>196523401198</code><br>Second bank account <code>0073114206</code></p>
         </details>
       </aside>
     </div>

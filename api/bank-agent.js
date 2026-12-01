@@ -1,7 +1,7 @@
 "use strict";
 
 const { createHmac, randomBytes, timingSafeEqual } = require("node:crypto");
-const { actions, lines, classifyRules, route, spokenCode, spokenSlotConfirmation } = require("../lib/bank-demo.js");
+const { actions, lines, classifyRules, route, readbackAnswer, spokenSlotConfirmation } = require("../lib/bank-demo.js");
 
 const localSecret = randomBytes(32);
 const signingKey = () => createHmac("sha256", process.env.BANK_DEMO_SECRET || process.env.GOOGLE_API_KEY ||
@@ -77,31 +77,24 @@ module.exports = async function bankAgent(request, response) {
     return response.status(405).json({ error: "Use POST." });
   }
   if (request.headers?.["sec-fetch-site"] === "cross-site") return response.status(403).json({ error: "Use the Banking agent page." });
-  const { language, transcript, demoCode, session, confirmSlot } = request.body || {};
+  const { language, transcript, session, confirmSlot } = request.body || {};
   if (!Object.hasOwn(lines, language)) return response.status(400).json({ error: "Choose Sinhala, Tamil, or English." });
   const state = read(session);
   if (!state) return response.status(409).json({ error: "The demo session expired or changed. Reset the demo." });
   const start = performance.now();
-  if (confirmSlot === true && transcript === undefined && demoCode === undefined) {
+  if (confirmSlot === true && transcript === undefined) {
     const { state: next, ...result } = route({ state, language, book: true });
     return response.status(200).json({ ...result, session: issue(next), planner: "Slot confirmation rule", agentMs: Math.round(performance.now() - start) });
-  }
-  if (demoCode !== undefined) {
-    if (typeof demoCode !== "string" || !/^\d{4}$/.test(demoCode)) return response.status(400).json({ error: "Enter the four-digit demo code." });
-    const { state: next, ...result } = route({ state, language, code: demoCode });
-    return response.status(200).json({ ...result, session: issue(next), planner: "Verification rule", agentMs: Math.round(performance.now() - start) });
   }
   if (typeof transcript !== "string" || !transcript.trim() || transcript.length > 2500) {
     return response.status(400).json({ error: "Send up to 2,500 characters of demo caller speech." });
   }
-  if (request.body?.liveCall === true) {
-    const code = state.pending && state.account ? spokenCode(transcript.trim()) : null;
-    const book = Boolean(state.offer && spokenSlotConfirmation(transcript));
-    if (code || book) {
-      const { state: next, ...result } = route({ state, language, code: code || undefined, book });
-      return response.status(200).json({ ...result, session: issue(next),
-        spokenCode: Boolean(code), planner: book ? "Spoken slot confirmation" : "Spoken demo verification", agentMs: Math.round(performance.now() - start) });
-    }
+  const answer = state.pending && state.account ? readbackAnswer(transcript) : null;
+  const book = Boolean(state.offer && spokenSlotConfirmation(transcript));
+  if (answer !== null || book) {
+    const { state: next, ...result } = route({ state, language, confirmIdentity: answer ?? undefined, book });
+    return response.status(200).json({ ...result, session: issue(next),
+      planner: book ? "Slot confirmation" : "Number readback", agentMs: Math.round(performance.now() - start) });
   }
   const { intent, planner } = await plan(transcript, AbortSignal.timeout(4000));
   const { state: next, ...result } = route({ text: transcript, intent, state, language });

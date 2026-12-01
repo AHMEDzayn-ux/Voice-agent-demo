@@ -35,7 +35,8 @@ test("banking page exposes independent recognition and reply voice controls", ()
   assert.match(file("index.html"), /href="bank-agent\.html">Banking agent/);
   assert.match(page, /id="bank-stt"[\s\S]*Gemini Live[\s\S]*Nova-3/);
   assert.match(page, /id="bank-tts"[\s\S]*Gemini Flash-Lite TTS[\s\S]*Device voice/);
-  assert.match(page, /id="bank-verify-form"/);
+  assert.match(page, /id="bank-verify"[^>]*>Yes, that’s right/);
+  assert.doesNotMatch(page, /Demo code|id="bank-code"/i);
   assert.match(page, /id="bank-demo-account"/);
   assert.match(page, /id="bank-mic"[^>]*>Start call/);
   assert.match(page, /id="bank-stop"[^>]*>End call/);
@@ -76,18 +77,24 @@ test("microphone endpoint keeps short pauses and automatically ends on sustained
   assert.equal(port.onmessage, null);
 });
 
-test("live caller can verify a demo ID and accept a slot without clicking", async (t) => {
+test("a caller can confirm or correct a number and accept a slot by speaking", async (t) => {
   t.mock.method(globalThis, "fetch", async () => ({ ok: false, status: 429 }));
   const turn = async (transcript, session, language = "en") =>
-    (await call(bankAgent, { transcript, session, language, liveCall: true })).body;
+    (await call(bankAgent, { transcript, session, language })).body;
   const noOffer = await turn("Yes.");
   assert.equal(noOffer.tool, undefined);
   const first = await turn(references.window.DEMO_REFERENCES.southern_accent);
   assert.equal(first.confirmation, "0045889210");
-  const wrong = await turn("One two three four.", first.session);
-  assert.equal(wrong.tool.status, "Blocked");
-  const verified = await turn("Yes, two four six eight.", wrong.session);
-  assert.equal(verified.spokenCode, true);
+  assert.match(first.reply, /Is that right\?/);
+  const otherTopic = await turn("What are your branch hours?", first.session);
+  assert.equal((await turn("Yes.", otherTopic.session)).offer, undefined);
+  const wrong = await turn("No, that’s wrong.", first.session);
+  assert.equal(wrong.confirmation, undefined);
+  assert.equal(wrong.offer, undefined);
+  const restated = await turn("It's 0045889210.", wrong.session);
+  assert.equal(restated.confirmation, "0045889210");
+  const verified = await turn("Yeah, that's right.", restated.session);
+  assert.equal(verified.planner, "Number readback");
   assert.equal(verified.offer.time, "10:30");
   const declined = await turn("No, don't book it.", verified.session);
   assert.notEqual(declined.tool?.name, "confirm_demo_slot");
@@ -96,7 +103,9 @@ test("live caller can verify a demo ID and accept a slot without clicking", asyn
   const repeated = await turn("Yes.", booked.session);
   assert.notEqual(repeated.tool?.name, "confirm_demo_slot");
   const clinic = await turn(references.window.DEMO_REFERENCES.upcountry_accent, undefined, "si");
-  const verifiedClinic = await turn("අට හය හතර දෙක.", clinic.session, "si");
+  const corrected = await turn("No, it's 196523401198.", clinic.session, "si");
+  assert.equal(corrected.confirmation, "196523401198");
+  const verifiedClinic = await turn("ඔව්, ඒක හරි.", corrected.session, "si");
   assert.equal(verifiedClinic.offer.time, "10:15");
   const bookedClinic = await turn("ஆம்.", verifiedClinic.session, "ta");
   assert.match(bookedClinic.tool.result, /RX-DEMO-108-CONF/);
@@ -128,11 +137,11 @@ test("the live and agent pickers use the same twelve recorded fixtures", () => {
   for (const clip of recordings) assert.ok(readFileSync(publicFile(clip.audio)).length > 1000);
 });
 
-test("recorded calls take separate verified paths and apply the spoken corrections", async (t) => {
+test("recorded calls take separate confirmed paths and apply the spoken corrections", async (t) => {
   t.mock.method(globalThis, "fetch", async () => ({ ok: false, status: 429 }));
   const { DEMO_REFERENCES: script } = references.window;
   const turn = (transcript, session) => call(bankAgent, { language: "en", transcript, session });
-  const verify = (session, demoCode) => call(bankAgent, { language: "en", session, demoCode });
+  const verify = (session) => turn("Yes, that’s right.", session);
   const confirm = (session) => call(bankAgent, { language: "en", session, confirmSlot: true });
 
   const southern = (await turn(script.southern_accent)).body;
@@ -141,21 +150,18 @@ test("recorded calls take separate verified paths and apply the spoken correctio
   assert.equal(southern.fields.visitTime, "10:30");
   assert.equal(southern.offer, undefined);
   assert.equal((await confirm(southern.session)).body.tool, undefined);
-  const outage = (await verify(southern.session, "2468")).body;
+  const outage = (await verify(southern.session)).body;
   assert.equal(outage.offer.time, "10:30");
   assert.match((await confirm(outage.session)).body.tool.result, /NET-DEMO-217-CONF/);
   const badAccount = (await turn(script.southern_accent.replace("0045-8892-10", "0245-8892-10"))).body;
-  assert.equal((await verify(badAccount.session, "2468")).body.tool.status, "Blocked");
+  assert.equal((await verify(badAccount.session)).body.tool.status, "Number not found");
 
   const upcountry = (await turn(script.upcountry_accent)).body;
   assert.equal(upcountry.intent, "prescription");
   assert.equal(upcountry.confirmation, "196523401198");
   assert.equal(upcountry.fields.phone, "0714589920");
   assert.equal(upcountry.fields.deadline, "11:00");
-  const badCode = (await verify(upcountry.session, "2468")).body;
-  assert.equal(badCode.tool.status, "Blocked");
-  assert.equal(badCode.offer, undefined);
-  const delivery = (await verify(upcountry.session, "8642")).body;
+  const delivery = (await verify(upcountry.session)).body;
   assert.equal(delivery.offer.time, "10:15");
   assert.match(delivery.tool.result, /Callback number matches/);
   assert.match((await confirm(delivery.session)).body.tool.result, /RX-DEMO-108-CONF/);
@@ -167,56 +173,56 @@ test("recorded calls take separate verified paths and apply the spoken correctio
   assert.equal(urban.intent, "dispute");
   assert.equal(urban.confirmation, "942561235V");
   assert.equal(urban.fields.amount, "28550");
-  assert.match((await verify(urban.session, "2468")).body.tool.result, /DEMO-1042.*28,550/);
+  assert.match((await verify(urban.session)).body.tool.result, /DEMO-1042.*28,550/);
   const partial = (await turn(script.urban_fast.replace("942561234V", "94V"))).body;
   assert.equal(partial.confirmation, undefined);
-  assert.equal(partial.tool.status, "Waiting for verification");
+  assert.equal(partial.tool.status, "Waiting for confirmation");
 
   const azureAmount = (await turn(script.urban_fast.replace("28,550 ක", "28,000 පන්සිය පනහක්"))).body;
   assert.equal(azureAmount.fields.amount, "28550");
   const missingPhone = (await turn(script.upcountry_accent.replace("071 458 9920", "071 458").replace("11.00ට", "11 ට"))).body;
   assert.equal(missingPhone.fields.deadline, "11:00");
-  const needsPhone = (await verify(missingPhone.session, "8642")).body;
+  const needsPhone = (await verify(missingPhone.session)).body;
   assert.equal(needsPhone.tool.status, "Clarification needed");
   const recovered = (await turn("Phone number 071 458 9920. Delivery before 11:00.", needsPhone.session)).body;
   assert.equal(recovered.offer.time, "10:15");
   const missingVisit = (await turn("My router is offline. Account number 0045889210. Can you send a technician?")).body;
-  const needsVisitTime = (await verify(missingVisit.session, "2468")).body;
+  const needsVisitTime = (await verify(missingVisit.session)).body;
   assert.equal(needsVisitTime.tool.status, "Clarification needed");
   assert.equal((await turn("Tomorrow at 10:30.", needsVisitTime.session)).body.offer.time, "10:30");
 });
 
-test("the bank agent verifies the spoken account before a lookup and keeps public queries available", async (t) => {
+test("the bank agent confirms the spoken account before a lookup and keeps public queries available", async (t) => {
   t.mock.method(globalThis, "fetch", async () => ({ ok: false, status: 429 }));
   const turn = (transcript, session, language = "si") => call(bankAgent, { transcript, session, language });
-  const verify = (session, demoCode, language = "si") => call(bankAgent, { session, demoCode, language });
+  const verify = (session, language = "si") => turn("Yes.", session, language);
   const partial = await turn("මගේ account balance එක බලන්න. account number 0045889201 — ආ නෑ, අන්තිමට 10.");
   assert.equal(partial.body.fields.account, null);
-  assert.equal(partial.body.tool.status, "Waiting for verification");
+  assert.equal(partial.body.tool.status, "Waiting for confirmation");
   assert.doesNotMatch(partial.body.reply, /67,425/);
   const readback = await turn("බිංදු දෙකයි 45889210", partial.body.session);
   assert.equal(readback.body.confirmation, "0045889210");
   assert.match(readback.body.reply, /0 0 4 5 8 8 9 2 1 0/);
-  const wrong = await verify(readback.body.session, "1357");
-  assert.equal(wrong.body.tool.status, "Blocked");
+  const wrong = await turn("1357", readback.body.session);
+  assert.equal(wrong.body.tool.status, "Waiting for confirmation");
   assert.doesNotMatch(wrong.body.reply, /67,425/);
-  const forged = await verify(readback.body.session + "x", "2468");
+  const forged = await verify(readback.body.session + "x");
   assert.equal(forged.code, 409);
-  const balance = await verify(readback.body.session, "2468");
+  const balance = await verify(readback.body.session);
   assert.equal(balance.body.tool.name, "get_balance");
   assert.equal(balance.body.verified, "0045889210");
   assert.match(balance.body.reply, /67,425/);
   const mismatch = await turn("Check my balance for account number 0245889210.", balance.body.session, "en");
   assert.equal(mismatch.body.confirmation, "0245889210");
-  assert.equal(mismatch.body.tool.status, "Waiting for verification");
-  assert.equal((await verify(mismatch.body.session, "2468", "en")).body.tool.status, "Blocked");
+  assert.equal(mismatch.body.tool.status, "Waiting for confirmation");
+  assert.equal((await verify(mismatch.body.session, "en")).body.tool.status, "Number not found");
 
   const dispute = await turn("මගේ credit card එකෙන් රුපියල් 28,550ක් deduct වෙලා හැබැයි merchant ට payment එක ලැබිලා නැහැ.");
   assert.equal(dispute.body.fields.amount, "28550");
   assert.equal(dispute.body.confirmation, undefined);
-  assert.equal(dispute.body.tool.status, "Waiting for verification");
+  assert.equal(dispute.body.tool.status, "Waiting for confirmation");
   const disputeAccount = await turn("0045889210", dispute.body.session);
-  const checkedDispute = await verify(disputeAccount.body.session, "2468");
+  const checkedDispute = await verify(disputeAccount.body.session);
   assert.equal(checkedDispute.body.tool.name, "get_dispute_status");
   assert.match(checkedDispute.body.reply, /DEMO-1042/);
   const hours = await turn("வங்கிக் கிளை எந்த நேரத்தில் திறந்திருக்கும்?", undefined, "ta");
