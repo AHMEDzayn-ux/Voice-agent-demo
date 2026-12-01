@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101e21">
+  <meta name="description" content="Try a Sinhala and Tamil banking voice agent with a synthetic customer database.">
+  <title>Banking agent · Sinhala voice benchmark</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="bank-agent.css">
+  <script src="live-wire.js" defer></script>
+  <script src="live-azure.js" defer></script>
+  <script src="bank-audio.js" defer></script>
+  <script src="bank-agent.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="wordmark wordmark-link" href="index.html">
+        <span class="brand-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        <h1>Sinhala voice benchmark</h1>
+      </a>
+      <nav class="masthead-nav" aria-label="Pages">
+        <a class="page-link" href="index.html#live">Live test</a>
+        <a class="page-link" href="bank-agent.html" aria-current="page">Banking agent</a>
+        <a class="page-link" href="next-steps.html">Next steps</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap bank-page">
+    <section class="bank-intro">
+      <div>
+        <h2>Banking voice agent</h2>
+        <p>Use a demo call to see what the recognizer heard, what the agent understood, which account it verified, and how it answered.</p>
+      </div>
+      <p class="bank-safety">Synthetic accounts and balances. Use only the demo codes below. No access to real accounts or transactions.</p>
+    </section>
+    <section class="bank-controls console" aria-label="Demo setup">
+      <div class="bank-selects">
+        <div class="clip-select"><label for="bank-scenario">Scenario</label><select id="bank-scenario">
+          <option value="balance">Balance · pauses and corrected digits</option>
+          <option value="dispute">Missing payment · Sinhala–English code-switch</option>
+          <option value="hours">Branch hours · general question</option>
+        </select></div>
+        <div class="clip-select"><label for="bank-language">Call language</label><select id="bank-language">
+          <option value="si">Sinhala</option><option value="ta">Tamil</option><option value="en">English</option>
+        </select></div>
+        <div class="clip-select"><label for="bank-stt">Recognition (STT)</label><select id="bank-stt">
+          <option value="azure">Azure Speech</option><option value="gemini">Gemini Live</option><option value="deepgram">Deepgram Nova-3</option>
+        </select></div>
+        <div class="clip-select"><label for="bank-tts">Reply voice (TTS)</label><select id="bank-tts">
+          <option value="azure">Azure Neural</option><option value="gemini">Gemini Flash-Lite TTS</option>
+          <option value="browser">Device voice</option><option value="none">Text only</option>
+        </select></div>
+      </div>
+      <p class="player-status" id="bank-availability">Checking configured speech providers…</p>
+    </section>
+    <div class="bank-workspace">
+      <section class="bank-panel bank-conversation" aria-labelledby="bank-conversation-title">
+        <header class="bank-section-header"><h2 id="bank-conversation-title">Conversation</h2><button type="button" id="bank-reset" class="bank-button bank-secondary">Reset demo</button></header>
+        <div class="bank-sample">
+          <strong id="bank-sample-title">Sample caller</strong>
+          <p id="bank-sample-text" lang="si"></p>
+          <div class="bank-actions">
+            <button type="button" id="bank-sample-audio" class="bank-button bank-primary">Play sample through STT</button>
+            <button type="button" id="bank-sample-text-action" class="bank-button bank-secondary">Use sample text</button>
+          </div>
+          <p id="bank-sample-note" class="bank-meta"></p>
+        </div>
+        <ol id="bank-log" class="bank-log" aria-live="polite" aria-label="Caller and agent conversation"></ol>
+        <div id="bank-verification" class="bank-verification" hidden>
+          <h3>Confirm the account</h3>
+          <p>Heard <strong id="bank-confirmation"></strong>. Check every digit before lookup.</p>
+          <form id="bank-verify-form" class="bank-actions">
+            <label for="bank-code">Demo code</label>
+            <input id="bank-code" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required>
+            <button id="bank-verify" type="submit" class="bank-button bank-primary">Confirm &amp; verify</button>
+            <button id="bank-correct" type="button" class="bank-button bank-secondary">Correct the number</button>
+          </form>
+        </div>
+        <form id="bank-message-form" class="bank-message">
+          <label for="bank-message">Type a demo question or account number</label>
+          <div class="bank-actions">
+            <input id="bank-message" maxlength="650" autocomplete="off" placeholder="What’s my balance?">
+            <button type="submit" id="bank-send" class="bank-button bank-secondary">Send text</button>
+            <button type="button" id="bank-mic" class="bank-button bank-primary">Start mic</button>
+            <button type="button" id="bank-stop" class="bank-button bank-secondary" disabled>Finish turn</button>
+          </div>
+        </form>
+        <p id="bank-status" class="bank-meta" role="status">Ready.</p>
+        <audio id="bank-reply-audio" controls preload="none" aria-label="Latest agent reply" hidden></audio>
+        <button type="button" id="bank-replay-voice" class="bank-button bank-secondary" hidden>Speak last reply</button>
+      </section>
+      <aside class="bank-panel bank-trace" aria-labelledby="bank-trace-title">
+        <header class="bank-section-header"><h2 id="bank-trace-title">Pipeline trace</h2></header>
+        <dl>
+          <div><dt>1. Speech recognition</dt><dd id="bank-stt-trace">Waiting for a turn.</dd><dd id="bank-raw" class="bank-raw"></dd></div>
+          <div><dt>2. Intent and extracted fields</dt><dd id="bank-intent-trace">Waiting for a transcript.</dd><dd id="bank-field-trace"></dd></div>
+          <div><dt>3. Verification and lookup</dt><dd id="bank-tool-trace">No lookup requested.</dd></div>
+          <div><dt>4. Reply and voice output</dt><dd id="bank-tts-trace">Waiting for an agent reply.</dd></div>
+        </dl>
+        <details class="bank-accounts" open>
+          <summary>Demo accounts</summary>
+          <p><code>0045889210</code> · demo code <code>2468</code><br><code>0073114206</code> · demo code <code>1357</code></p>
+        </details>
+      </aside>
+    </div>
+    <p class="bank-meta bank-providers">Start with Azure for a baseline. Azure uses <code>si-LK</code> or <code>ta-IN</code> for recognition and Sri Lankan voices for replies. Compare Gemini Live and Nova-3 on the same caller turn. Device voices depend on the browser. <a href="https://learn.microsoft.com/en-us/azure/ai-services/speech-service/language-support">Azure language support</a> · <a href="https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/live-api/configure-language-voice">Gemini Live languages</a> · <a href="https://developers.deepgram.com/docs/models-languages-overview">Nova-3 languages</a></p>
+  </main>
+</body>
+</html>

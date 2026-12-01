@@ -29,12 +29,12 @@
     return sdkRequest;
   }
 
-  function connect(sdk, { token, region }, { signal, onText, onError }) {
+  function connect(sdk, { token, region }, { signal, onText, onError, locale = "si-LK", silenceMs = 400 }) {
     signal.throwIfAborted();
     const config = sdk.SpeechConfig.fromAuthorizationToken(token, region);
-    config.speechRecognitionLanguage = "si-LK";
+    config.speechRecognitionLanguage = locale;
     config.outputFormat = sdk.OutputFormat.Detailed;
-    config.setProperty(sdk.PropertyId.Speech_SegmentationSilenceTimeoutMs, "400");
+    config.setProperty(sdk.PropertyId.Speech_SegmentationSilenceTimeoutMs, String(silenceMs));
     const stream = sdk.AudioInputStream.createPushStream(sdk.AudioStreamFormat.getWaveFormatPCM(16000, 16, 1));
     const recognizer = new sdk.SpeechRecognizer(config, sdk.AudioConfig.fromStreamInput(stream));
     let resolveDrain;

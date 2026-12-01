@@ -16,6 +16,12 @@ A benchmark demo for Sinhala call-center speech recognition. Live test compares 
 
 Import this repository and deploy `main`. Use **Other** if Vercel asks for a framework. The repository config serves `public` and the runtime endpoint lives in `api`. Keep the root directory at the repository root and the build command blank. The replay and calculator work without configured credentials.
 
+### Banking agent demo
+
+Open **Banking agent** and choose the recognition provider, reply voice, and call language. Start with the balance sample and listen for the caller’s correction. When the agent reads back `0045889210`, confirm the digits and enter demo code `2468` to run the balance lookup. The missing-payment scenario uses the existing office-noise recording in Sinhala and asks for the account in a separate turn. Branch hours works without verification. **Use sample text** runs the same agent and database with speech recognition skipped.
+
+The demo holds two synthetic accounts and uses read-only lookups. Provider keys stay on the server. The optional `BANK_DEMO_SECRET` signs the expiring demo session if provided. Otherwise the server derives a separate signing key from its configured provider credentials. A deployment with no credentials can still run text and synthetic lookups within the same worker.
+
 ### Enable the Live test
 
 Set the server-side environment variables for the providers you want to test in Vercel, then redeploy.

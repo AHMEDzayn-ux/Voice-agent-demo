@@ -38,7 +38,7 @@ async function tokenRequest(provider, url, keyHeader, body, field) {
   return value;
 }
 
-async function mintTokens({ deepgram, gemini, openai }) {
+async function mintTokens({ deepgram, gemini, openai }, liveSetup = geminiSetup) {
   const now = Date.now();
   const calls = [
     deepgram && tokenRequest("Deepgram", "https://api.deepgram.com/v1/auth/grant",
@@ -48,7 +48,7 @@ async function mintTokens({ deepgram, gemini, openai }) {
         uses: 1,
         expireTime: new Date(now + 180000).toISOString(),
         newSessionExpireTime: new Date(now + 30000).toISOString(),
-        bidiGenerateContentSetup: geminiSetup,
+        bidiGenerateContentSetup: liveSetup,
       }, "name"),
     openai && tokenRequest("OpenAI", "https://api.openai.com/v1/realtime/client_secrets",
       { Authorization: `Bearer ${openai}` }, {
@@ -107,16 +107,30 @@ module.exports = async function liveSession(request, response) {
   if (azureConfigured) providers.push("azure");
   if (groqEnabled) providers.push("groq");
   if (request.method === "GET") return response.status(200).json({ providers });
+  const selected = request.body?.provider;
+  if (selected !== undefined && (!["azure", "gemini", "deepgram"].includes(selected) ||
+    !["si", "ta", "en"].includes(request.body?.language))) {
+    return response.status(400).json({ error: "Choose a supported recognizer and language." });
+  }
+  if (selected && !providers.includes(selected)) return response.status(503).json({ error: "That recognizer is not configured on this deployment." });
+  const language = request.body?.language;
+  const locale = { si: "si", ta: "ta-IN", en: "en-US" }[language];
+  const liveSetup = selected === "gemini" ? {
+    ...geminiSetup,
+    systemInstruction: { parts: [{ text: "Transcribe the caller's speech verbatim, including code-switching, dictated digits, leading zeros, and spoken self-corrections. Do not answer the caller." }] },
+    inputAudioTranscription: { languageCodes: [locale] },
+    realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 850 } },
+  } : geminiSetup;
   if (!providers.length && !azureKey) {
     return response.status(503).json({ error: "Configure a provider API key in Vercel to start live tests." });
   }
   const [result, azure] = await Promise.all([
-    mintTokens(keys),
-    azureConfigured ? mintAzureToken(azureKey, azureRegion) : undefined,
+    mintTokens(selected ? { [selected]: keys[selected] } : keys, liveSetup),
+    azureConfigured && (!selected || selected === "azure") ? mintAzureToken(azureKey, azureRegion) : undefined,
   ]);
-  if (azureKey && !azure?.session) {
+  if (azureKey && (!selected || selected === "azure") && !azure?.session) {
     result.errors.azure = azure?.error || "Set AZURE_SPEECH_KEY and AZURE_SPEECH_REGION in Vercel.";
   }
-  const available = Object.keys(result.tokens).length || groqEnabled || azure?.session;
-  return response.status(available ? 200 : providers.length ? 502 : 503).json({ ...result, geminiSetup, openaiSetup, groqEnabled, azureSession: azure?.session });
+  const available = Object.keys(result.tokens).length || (!selected && groqEnabled) || azure?.session;
+  return response.status(available ? 200 : providers.length ? 502 : 503).json({ ...result, geminiSetup: liveSetup, openaiSetup, groqEnabled: !selected && groqEnabled, azureSession: azure?.session });
 };
