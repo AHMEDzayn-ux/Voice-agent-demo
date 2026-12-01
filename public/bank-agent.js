@@ -194,9 +194,11 @@
       const audioBytes = bytes(output.audio);
       get("tts-trace").textContent = `${output.voice} · ${time(output.ttsMs)}`;
       if (run.liveCall) {
-        const playback = run.context.createBufferSource();
-        playback.buffer = await run.context.decodeAudioData(audioBytes.buffer);
-        playback.connect(run.context.destination);
+        const context = run.playbackContext;
+        const playback = context.createBufferSource();
+        playback.buffer = await context.decodeAudioData(audioBytes.buffer);
+        run.signal.throwIfAborted();
+        playback.connect(context.destination);
         status("Agent speaking…");
         await waitForPlayback(run.signal, (done) => {
           playback.onended = () => done();
@@ -264,7 +266,9 @@
     finally {
       controller.abort();
       run.stream?.getTracks().forEach((track) => track.stop());
-      if (run.context && run.context.state !== "closed") void run.context.close().catch(() => {});
+      for (const context of [run.context, run.playbackContext]) {
+        if (context && context.state !== "closed") void context.close().catch(() => {});
+      }
       if (active === run) { active = undefined; refreshControls(); }
     }
   }
@@ -380,7 +384,8 @@
       clearVoice();
       status("Opening the microphone…");
       run.context = new AudioContext({ sampleRate: 16000 });
-      await run.context.resume();
+      if (["azure", "gemini"].includes(run.config.tts)) run.playbackContext = new AudioContext({ sampleRate: 24000 });
+      await Promise.all([run.context.resume(), run.playbackContext?.resume()]);
       if (run.context.sampleRate !== 16000) throw new Error("This browser cannot capture the required 16 kHz audio.");
       run.signal.throwIfAborted();
       run.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
