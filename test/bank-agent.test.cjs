@@ -139,6 +139,34 @@ test("the exact Sinhala account reply with ඔව් and mixed digits completes 
   assert.match(balance.reply, /67,425/);
 });
 
+test("a Sinhala balance request keeps the account volunteered up front and accepts an ending correction", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => ({ ok: false, status: 429 }));
+  const turn = async (transcript, session) =>
+    (await call(bankAgent, { transcript, session, language: "si" })).body;
+  const full = await turn("මගේ අකවුන්ට් බැලන්ස් 1 බලන්න පුළුවන්ද කවුරු බැලන්ස් 1 බින්දුවයි බින්දුවයි හතරයි පහයි අටයි අටයි නමයයි දෙකයි බිංදුවයි 1 අණ සොරි බින්දුවයි බින්දුවයි හතරයි පහයි අටයි අටයි නමයයි දෙකයි එකයි 0.");
+  assert.equal(full.confirmation, "0045889210");
+  assert.match(full.reply, /0 0 4 5 8 8 9 2 1 0/);
+  assert.match((await turn("හරි.", full.session)).reply, /67,425/);
+  assert.equal((await turn("Can you check my balance? 0045889210.")).confirmation, "0045889210");
+
+  const request = await turn("මගේ ගිණුමේ ශේෂය කීයද?");
+  const suffix = "ආ නෑ අන්තිමට එන්න ඕනි. 2 1 0.";
+  assert.equal((await turn(suffix, request.session)).confirmation, undefined);
+  const earlier = await turn("0045889201.", request.session);
+  assert.equal(earlier.confirmation, "0045889201");
+  const correction = await turn(suffix, earlier.session);
+  assert.equal(correction.confirmation, "0045889210");
+  assert.equal(correction.planner, "Spoken account correction");
+  assert.match(correction.reply, /අන්තිමට 2 1 0/);
+  assert.doesNotMatch(correction.reply, /0 0 4 5 8 8 9/);
+  assert.doesNotMatch(correction.reply, /67,425/);
+  assert.match((await turn("හරි.", correction.session)).reply, /67,425/);
+  assert.equal((await turn("No, the last three digits should be two one zero.", earlier.session)).confirmation, "0045889210");
+  assert.equal((await turn("The last four digits are 210.", earlier.session)).confirmation, undefined);
+  assert.equal((await turn("What’s my balance? My phone number is 0714589920.")).confirmation, undefined);
+  assert.equal((await turn("My balance? 10045889210.")).confirmation, undefined);
+});
+
 test("the live and agent pickers use the same twelve recorded fixtures", () => {
   const { groups, recordings } = references.window.RecordedScenarios;
   const page = readFileSync(publicFile("bank-agent.html"), "utf8");
