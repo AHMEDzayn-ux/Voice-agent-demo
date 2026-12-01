@@ -2,7 +2,7 @@
 
 (() => {
   const get = (id) => document.getElementById(`bank-${id}`);
-  const { post, bytes, openRecognizer, prepareSample, playSample, wait } = window.BankAudio;
+  const { post, bytes, openRecognizer, prepareSample, playSample, listenForSpeech } = window.BankAudio;
   const { groups, recordings } = window.RecordedScenarios;
   const configurations = ["scenario", "recording", "language", "stt", "tts"];
   const names = { azure: "Azure Speech", gemini: "Gemini Live", deepgram: "Nova-3" };
@@ -45,7 +45,6 @@
 
   const settings = () => Object.fromEntries(configurations.map((key) => [key, get(key).value]));
   const status = (message) => { get("status").textContent = message; };
-  const selected = (key) => get(key).selectedOptions[0]?.textContent ?? get(key).value;
   const time = (ms) => ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
   const canUseStt = () => !available || available.includes(get("stt").value);
   const cloudVoiceForSample = () => {
@@ -73,12 +72,13 @@
     get("sample-note").textContent = archived
       ? "The recording is in Sinhala. Use the reference transcript to compare the same workflow with speech recognition skipped."
       : "Audio mode reads this synthetic caller turn, then streams it to the selected recognizer.";
-    for (const name of [...configurations, "sample-text-action", "send", "verify", "correct", "replay-voice", "demo-account", "confirm-slot"]) {
+    for (const name of [...configurations, "sample-text-action", "send", "code", "verify", "correct", "replay-voice", "demo-account", "confirm-slot"]) {
       get(name).disabled = Boolean(active);
     }
     get("sample-audio").disabled = Boolean(active) || !canUseStt() || (!archived && !cloudVoiceForSample());
     get("mic").disabled = Boolean(active) || !canUseStt() || !navigator.mediaDevices?.getUserMedia;
-    get("stop").disabled = !active?.finishMic;
+    get("stop").hidden = !active?.liveCall;
+    get("mic").hidden = Boolean(active?.liveCall);
   }
 
   function utterance(role, message, language) {
@@ -130,6 +130,32 @@
     get("replay-voice").hidden = true;
   }
 
+  function waitForPlayback(signal, start, cancel) {
+    signal.throwIfAborted();
+    return new Promise((resolve, reject) => {
+      let timer;
+      const cleanup = () => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", abort);
+      };
+      const done = () => {
+        cleanup();
+        resolve();
+      };
+      const abort = () => {
+        try { cancel(); }
+        finally { done(); }
+      };
+      signal.addEventListener("abort", abort, { once: true });
+      timer = setTimeout(abort, 60000);
+      try { start(done); }
+      catch (error) {
+        cleanup();
+        reject(error);
+      }
+    });
+  }
+
   async function speak(reply, run) {
     clearVoice();
     const { language, tts } = run.config;
@@ -143,23 +169,45 @@
         get("tts-trace").textContent = "No device voice for this language. You can read the reply or select a cloud voice.";
         return;
       }
-      const utterance = new SpeechSynthesisUtterance(reply);
-      utterance.lang = voice.lang;
-      utterance.voice = voice;
-      window.speechSynthesis.speak(utterance);
+      const speech = new SpeechSynthesisUtterance(reply);
+      speech.lang = voice.lang;
+      speech.voice = voice;
       get("replay-voice").hidden = false;
       get("tts-trace").textContent = `Device voice · ${voice.name}`;
+      if (!run.liveCall) window.speechSynthesis.speak(speech);
+      else await waitForPlayback(run.signal, (done) => {
+        status("Agent speaking…");
+        speech.onend = () => done();
+        speech.onerror = () => {
+          if (!run.signal.aborted) get("tts-trace").textContent = "Device voice unavailable. The reply is shown above.";
+          done();
+        };
+        window.speechSynthesis.speak(speech);
+      }, () => window.speechSynthesis.cancel());
       return;
     }
     get("tts-trace").textContent = "Generating reply audio…";
     try {
-      const output = await post("/api/bank-voice", { text: reply, language, engine: tts }, run.signal);
+      const output = await post("/api/bank-voice", { text: reply, language, engine: tts }, AbortSignal.any([run.signal, AbortSignal.timeout(15000)]));
       run.signal.throwIfAborted();
-      replyUrl = URL.createObjectURL(new Blob([bytes(output.audio)], { type: "audio/wav" }));
+      const audioBytes = bytes(output.audio);
+      get("tts-trace").textContent = `${output.voice} · ${time(output.ttsMs)}`;
+      if (run.liveCall) {
+        const playback = run.context.createBufferSource();
+        playback.buffer = await run.context.decodeAudioData(audioBytes.buffer);
+        playback.connect(run.context.destination);
+        status("Agent speaking…");
+        await waitForPlayback(run.signal, (done) => {
+          playback.onended = () => done();
+          playback.start();
+        }, () => playback.stop());
+        playback.disconnect();
+        return;
+      }
+      replyUrl = URL.createObjectURL(new Blob([audioBytes], { type: "audio/wav" }));
       const audio = get("reply-audio");
       audio.src = replyUrl;
       audio.hidden = false;
-      get("tts-trace").textContent = `${output.voice} · ${time(output.ttsMs)}`;
       await audio.play().catch(() => {
         if (!run.signal.aborted) status("Reply audio is ready. Press Play if the browser blocked autoplay.");
       });
@@ -173,9 +221,14 @@
 
   async function sendTurn(run, data) {
     status(data.confirmSlot ? "Confirming the demo slot…" : data.demoCode === undefined ? "Preparing the agent reply…" : "Checking the demo code…");
-    const result = await post("/api/bank-agent", { language: run.config.language, session, ...data }, run.signal);
+    const result = await post("/api/bank-agent", { language: run.config.language, session, ...data }, AbortSignal.any([run.signal, AbortSignal.timeout(12000)]));
     run.signal.throwIfAborted();
     session = result.session;
+    if (run.liveCall && data.transcript) {
+      const message = result.spokenCode ? "Demo verification code" : data.transcript;
+      get("raw").textContent = message;
+      utterance("Caller", message, run.config.language);
+    }
     get("verification").hidden = !result.confirmation;
     const needsClarification = result.tool?.status === "Clarification needed";
     correctionText = undefined;
@@ -195,16 +248,17 @@
     showTrace(result);
     utterance("Agent", result.reply, run.config.language);
     lastReply = result.reply;
-    status("Ready for the next turn.");
+    if (!run.liveCall) status("Ready for the next turn.");
     await speak(result.reply, run);
   }
 
-  async function operate(work) {
+  async function operate(work, liveCall = false) {
     if (active) return;
     const controller = new AbortController();
-    const run = { controller, signal: controller.signal, config: settings() };
+    const run = { controller, signal: controller.signal, config: settings(), liveCall };
     active = run;
     refreshControls();
+    if (liveCall) get("stop").focus();
     try { await work(run); }
     catch (error) { if (!run.signal.aborted) status(error.message); }
     finally {
@@ -227,85 +281,146 @@
     });
   }
 
-  function speechTurn(useMic) {
+  function recognition(run, language, signal, onError) {
+    const { stt } = run.config;
+    const started = performance.now();
+    let first;
+    let interim = "";
+    const final = [];
+    get("raw").textContent = "";
+    get("stt-trace").textContent = `${names[stt]} · connecting`;
+    const client = openRecognizer(stt, language, signal, (text, isFinal) => {
+      if (signal.aborted) return;
+      if (text.trim()) first ??= performance.now() - started;
+      if (isFinal && text.trim()) final.push(text.trim());
+      interim = isFinal ? "" : text;
+      get("raw").textContent = [...final, interim].filter(Boolean).join(" ");
+    }, onError);
+    return {
+      client,
+      complete(condition) {
+        const text = final.join(" ").trim();
+        get("raw").textContent = text || interim;
+        get("stt-trace").textContent = `${names[stt]}${condition ? ` · ${condition}` : ""} · ${first === undefined ? "no speech detected" : `first text ${time(first)}`} · turn ${time(performance.now() - started)}`;
+        return text;
+      },
+    };
+  }
+
+  function playRecording() {
     return operate(async (run) => {
       clearVoice();
-      const { language, stt, scenario, recording } = run.config;
+      const { language, scenario, recording } = run.config;
       const demo = scenarios[scenario];
-      const archived = !useMic && Object.hasOwn(groups, scenario) ? recordings.find((entry) => entry.id === recording) : null;
+      const archived = Object.hasOwn(groups, scenario) ? recordings.find((entry) => entry.id === recording) : null;
       const inputLanguage = archived ? "si" : language;
-      let audio;
-      run.context = new AudioContext(useMic ? { sampleRate: 16000 } : {});
+      run.context = new AudioContext();
       await run.context.resume();
-      status(useMic ? "Opening the microphone…" : "Preparing sample audio…");
-      get("raw").textContent = "";
-      get("stt-trace").textContent = `${names[stt]} · connecting`;
-      if (useMic) {
-        if (run.context.sampleRate !== 16000) throw new Error("This browser cannot capture the required 16 kHz audio.");
-        run.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
-        await run.context.audioWorklet.addModule("mic-pcm.js");
-      } else {
-        const source = archived?.audio || bytes((await post("/api/bank-voice", {
-          engine: cloudVoiceForSample(), language, text: demo.text[language], caller: true,
-        }, run.signal)).audio).buffer;
-        audio = await prepareSample(run.context, source, run.signal);
-      }
-      let interim = "";
-      let first;
-      let started;
+      status("Preparing sample audio…");
+      const source = archived?.audio || bytes((await post("/api/bank-voice", {
+        engine: cloudVoiceForSample(), language, text: demo.text[language], caller: true,
+      }, run.signal)).audio).buffer;
+      const audio = await prepareSample(run.context, source, run.signal);
       let recognitionError;
-      const final = [];
-      const client = await openRecognizer(stt, inputLanguage, run.signal, (text, isFinal) => {
-        if (run.signal.aborted) return;
-        if (text.trim() && started !== undefined) first ??= performance.now() - started;
-        if (isFinal && text.trim()) final.push(text.trim());
-        interim = isFinal ? "" : text;
-        get("raw").textContent = [...final, interim].filter(Boolean).join(" ");
-      }, (message) => {
-        recognitionError = message;
-        run.finishMic?.();
-      });
-      started = performance.now();
-      status(useMic ? "Listening. Press Finish turn when you’re done." : "Playing and transcribing the sample…");
-      if (useMic) {
-        const worklet = new AudioWorkletNode(run.context, "benchmark-pcm");
-        const source = run.context.createMediaStreamSource(run.stream);
-        const silence = run.context.createGain();
-        silence.gain.value = 0;
-        const flushed = new Promise((resolve) => {
-          worklet.port.onmessage = ({ data }) => {
-            if (data === "flushed") resolve();
-            else if (!run.signal.aborted) client.write(data);
-          };
-        });
-        const stop = new Promise((resolve) => { run.finishMic = resolve; });
-        run.signal.addEventListener("abort", run.finishMic, { once: true });
-        for (const track of run.stream.getAudioTracks()) track.addEventListener("ended", run.finishMic, { once: true });
-        source.connect(worklet).connect(silence).connect(run.context.destination);
-        refreshControls();
-        const limit = setTimeout(run.finishMic, 45000);
-        await stop;
-        clearTimeout(limit);
-        run.finishMic = undefined;
-        refreshControls();
-        worklet.port.postMessage("stop");
-        await Promise.race([flushed, wait(180)]);
-        run.stream.getTracks().forEach((track) => track.stop());
-      } else await playSample(run.context, audio, client, run.signal);
+      const turn = recognition(run, inputLanguage, run.signal, (message) => { recognitionError = message; });
+      const client = await turn.client;
+      status("Playing and transcribing the sample…");
+      await playSample(run.context, audio, client, run.signal);
       run.signal.throwIfAborted();
       status("Waiting for the final transcript…");
       const ended = await client.end();
       run.signal.throwIfAborted();
-      const text = final.join(" ").trim();
-      get("raw").textContent = text || interim;
-      get("stt-trace").textContent = `${names[stt]}${archived ? ` · ${archived.conditionLabel}` : ""} · ${first === undefined ? "no speech detected" : `first text ${time(first)}`} · turn ${time(performance.now() - started)}`;
+      const text = turn.complete(archived?.conditionLabel);
       if (recognitionError || ended === false || !text) {
-        if (text || interim) get("message").value = text || interim;
+        get("message").value = get("raw").textContent;
         throw new Error(`${recognitionError || "No complete transcript returned."} Repeat the turn or review the text and use Send text.`);
       }
       utterance("Caller", text, inputLanguage);
       await sendTurn(run, { transcript: text });
     });
+  }
+
+  async function hearCaller(run, port) {
+    const controller = new AbortController();
+    const signal = AbortSignal.any([run.signal, controller.signal]);
+    let turn;
+    let client;
+    let connected;
+    const buffered = [];
+    let drainTimeout;
+    try {
+      await listenForSpeech(port, signal, () => {
+        status("Hearing you…");
+        turn = recognition(run, run.config.language, signal, (message) => controller.abort(new Error(message)));
+        connected = turn.client.then((ready) => {
+          signal.throwIfAborted();
+          client = ready;
+          for (const packet of buffered.splice(0)) client.write(packet);
+        }).catch((error) => controller.abort(error));
+      }, (packet) => {
+        if (client) client.write(packet);
+        else buffered.push(packet);
+      });
+      status("Finishing recognition…");
+      drainTimeout = setTimeout(() => controller.abort(new Error("Speech recognition took too long. Please repeat that.")), 10000);
+      await connected;
+      signal.throwIfAborted();
+      const ended = await client.end();
+      signal.throwIfAborted();
+      const text = turn.complete();
+      return ended === false ? "" : text;
+    } finally {
+      clearTimeout(drainTimeout);
+      controller.abort();
+    }
+  }
+
+  function startCall() {
+    return operate(async (run) => {
+      clearVoice();
+      status("Opening the microphone…");
+      run.context = new AudioContext({ sampleRate: 16000 });
+      await run.context.resume();
+      if (run.context.sampleRate !== 16000) throw new Error("This browser cannot capture the required 16 kHz audio.");
+      run.signal.throwIfAborted();
+      run.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+      run.signal.throwIfAborted();
+      await run.context.audioWorklet.addModule("mic-pcm.js");
+      run.signal.throwIfAborted();
+      const worklet = new AudioWorkletNode(run.context, "benchmark-pcm");
+      const source = run.context.createMediaStreamSource(run.stream);
+      const silence = run.context.createGain();
+      silence.gain.value = 0;
+      for (const track of run.stream.getAudioTracks()) {
+        track.addEventListener("ended", () => { if (active === run) endCall(); }, { once: true });
+      }
+      source.connect(worklet).connect(silence).connect(run.context.destination);
+      let prompt = "Call connected. Listening…";
+      while (!run.signal.aborted) {
+        status(prompt);
+        prompt = "Listening…";
+        try {
+          const text = await hearCaller(run, worklet.port);
+          if (text) await sendTurn(run, { transcript: text, liveCall: true });
+          else prompt = "I didn’t catch that. Try saying it again…";
+        } catch (error) {
+          run.signal.throwIfAborted();
+          prompt = `${error.message || "Couldn’t process that."} Listening again…`;
+        }
+      }
+    }, true);
+  }
+
+  function endCall() {
+    if (!active?.liveCall) return;
+    const run = active;
+    active = undefined;
+    run.controller.abort();
+    run.stream?.getTracks().forEach((track) => track.stop());
+    clearVoice();
+    status("Call ended.");
+    refreshControls();
+    get("mic").focus();
   }
 
   function reset() {
@@ -343,10 +458,10 @@
   });
   get("sample-audio").addEventListener("click", () => {
     if (Object.hasOwn(groups, get("scenario").value)) reset();
-    void speechTurn(false);
+    void playRecording();
   });
-  get("mic").addEventListener("click", () => speechTurn(true));
-  get("stop").addEventListener("click", () => active?.finishMic?.());
+  get("mic").addEventListener("click", startCall);
+  get("stop").addEventListener("click", endCall);
   get("message-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const text = get("message").value;

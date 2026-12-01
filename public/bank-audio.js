@@ -18,6 +18,47 @@
     return Uint8Array.from(atob(audio), (value) => value.charCodeAt(0));
   }
 
+  function listenForSpeech(port, signal, onStart, onPacket) {
+    return new Promise((resolve, reject) => {
+      if (signal.aborted) return reject(signal.reason);
+      const leadIn = [];
+      let noise = 0.002;
+      let voiced = 0;
+      let quiet = 0;
+      let speaking = false;
+      let frames = 0;
+      function finish() {
+        port.onmessage = null;
+        signal.removeEventListener("abort", finish);
+        if (signal.aborted) reject(signal.reason);
+        else resolve();
+      }
+      signal.addEventListener("abort", finish, { once: true });
+      port.onmessage = ({ data }) => {
+        if (!(data instanceof ArrayBuffer)) return;
+        let power = 0;
+        const samples = new Int16Array(data);
+        for (const sample of samples) power += sample * sample;
+        const rms = Math.sqrt(power / samples.length) / 32768;
+        const voice = rms > Math.max(0.008, noise * 3);
+        if (!speaking) {
+          leadIn.push(data);
+          if (leadIn.length > 14) leadIn.shift();
+          voiced = voice ? voiced + 1 : 0;
+          if (!voice) noise = noise * 0.96 + rms * 0.04;
+          if (voiced < 4) return;
+          speaking = true;
+          onStart();
+          for (const packet of leadIn) onPacket(packet);
+          return;
+        }
+        onPacket(data);
+        quiet = voice ? 0 : quiet + 1;
+        if (++frames >= 2250 || quiet >= 58) finish();
+      };
+    });
+  }
+
   async function openRecognizer(provider, language, signal, onText, onError) {
     const sdk = provider === "azure" ? await azure.prepare() : null;
     const session = await post("/api/live-session", { provider, language }, signal);
@@ -119,5 +160,5 @@
     }
   }
 
-  window.BankAudio = { post, bytes, openRecognizer, prepareSample, playSample, speechLocale, wait };
+  window.BankAudio = { post, bytes, openRecognizer, prepareSample, playSample, listenForSpeech, wait };
 })();

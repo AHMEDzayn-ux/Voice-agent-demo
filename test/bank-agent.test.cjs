@@ -37,7 +37,69 @@ test("banking page exposes independent recognition and reply voice controls", ()
   assert.match(page, /id="bank-tts"[\s\S]*Gemini Flash-Lite TTS[\s\S]*Device voice/);
   assert.match(page, /id="bank-verify-form"/);
   assert.match(page, /id="bank-demo-account"/);
+  assert.match(page, /id="bank-mic"[^>]*>Start call/);
+  assert.match(page, /id="bank-stop"[^>]*>End call/);
+  assert.doesNotMatch(page, /Finish turn/);
   assert.match(page, /bank-audio\.js[\s\S]*bank-agent\.js/);
+});
+
+test("microphone endpoint keeps short pauses and automatically ends on sustained quiet", async () => {
+  const context = { window: {}, ArrayBuffer, Int16Array };
+  runInNewContext(readFileSync(publicFile("bank-audio.js"), "utf8"), context);
+  const { listenForSpeech } = context.window.BankAudio;
+  const port = {};
+  const stop = new AbortController();
+  let started = 0;
+  let sent = 0;
+  const feed = (amplitude, count) => {
+    for (let frame = 0; frame < count; frame++) port.onmessage?.({ data: new Int16Array(320).fill(amplitude).buffer });
+  };
+  const turn = listenForSpeech(port, stop.signal, () => started++, () => sent++);
+  feed(0, 30);
+  feed(1000, 2);
+  feed(0, 7);
+  assert.equal(started, 0);
+  feed(1000, 20);
+  feed(0, 30);
+  feed(1000, 15);
+  assert.equal(started, 1);
+  assert.equal(typeof port.onmessage, "function");
+  assert.ok(sent > 65);
+  feed(0, 60);
+  await turn;
+  assert.equal(port.onmessage, null);
+  const next = listenForSpeech(port, stop.signal, () => started++, () => sent++);
+  feed(1000, 8);
+  assert.equal(started, 2);
+  stop.abort();
+  await assert.rejects(next, { name: "AbortError" });
+  assert.equal(port.onmessage, null);
+});
+
+test("live caller can verify a demo ID and accept a slot without clicking", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => ({ ok: false, status: 429 }));
+  const turn = async (transcript, session, language = "en") =>
+    (await call(bankAgent, { transcript, session, language, liveCall: true })).body;
+  const noOffer = await turn("Yes.");
+  assert.equal(noOffer.tool, undefined);
+  const first = await turn(references.window.DEMO_REFERENCES.southern_accent);
+  assert.equal(first.confirmation, "0045889210");
+  const wrong = await turn("One two three four.", first.session);
+  assert.equal(wrong.tool.status, "Blocked");
+  const verified = await turn("Yes, two four six eight.", wrong.session);
+  assert.equal(verified.spokenCode, true);
+  assert.equal(verified.offer.time, "10:30");
+  const declined = await turn("No, don't book it.", verified.session);
+  assert.notEqual(declined.tool?.name, "confirm_demo_slot");
+  const booked = await turn("Yes, please confirm the visit.", verified.session);
+  assert.match(booked.tool.result, /NET-DEMO-217-CONF/);
+  const repeated = await turn("Yes.", booked.session);
+  assert.notEqual(repeated.tool?.name, "confirm_demo_slot");
+  const clinic = await turn(references.window.DEMO_REFERENCES.upcountry_accent, undefined, "si");
+  const verifiedClinic = await turn("අට හය හතර දෙක.", clinic.session, "si");
+  assert.equal(verifiedClinic.offer.time, "10:15");
+  const bookedClinic = await turn("ஆம்.", verifiedClinic.session, "ta");
+  assert.match(bookedClinic.tool.result, /RX-DEMO-108-CONF/);
 });
 
 test("account extraction preserves zeros and requires a full correction in Sinhala, Tamil and English", () => {

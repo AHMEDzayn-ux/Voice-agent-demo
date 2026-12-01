@@ -18,6 +18,8 @@ Import this repository and deploy `main`. Use **Other** if Vercel asks for a fra
 
 ### Banking agent demo
 
+Choose a recognition provider and reply voice, then select **Start call** to speak with the agent. The microphone detects a pause at the end of each question and resumes listening after the agent speaks. Say the demo code digit by digit when asked, or say “yes” to confirm an offered slot. Select **End call** to stop.
+
 Open **Banking agent** and select a recorded call, recording version, recognition provider, and reply voice. The three Sinhala recordings are available in original or clean, telephone, telephone with fan noise, and telephone with office noise versions. **Use reference transcript** sends the supplied transcript directly to the same agent so you can compare it with the speech-recognition run.
 
 - **Fast urban** checks the missing card payment using demo NIC `942561235V` or bank account `0045889210` and code `2468`.

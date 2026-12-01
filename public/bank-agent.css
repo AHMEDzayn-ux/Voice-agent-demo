@@ -11,6 +11,10 @@
 .bank-panel { min-width: 0; border: 1px solid var(--line); background: #fbfcf5; border-radius: 13px; padding: 14px; }
 .bank-section-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .bank-section-header h2 { margin: 0; font-size: 1.23rem; }
+.bank-call { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.bank-call .bank-meta { margin: 0; }
+.bank-hangup { color: #fff; background: #9d3028; border-color: #9d3028; }
+.bank-hangup:hover { background: #81261f; }
 .bank-sample, .bank-verification { background: #eaf0e4; border: 1px solid var(--line); border-radius: 9px; padding: 11px; }
 .bank-sample p, .bank-verification p { margin: 6px 0 9px; line-height: 1.48; }
 .bank-sample .bank-meta { margin-bottom: 0; }
