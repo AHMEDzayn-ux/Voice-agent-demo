@@ -80,38 +80,56 @@ module.exports = async function liveIntent(request, response) {
   if (!groqKey && !googleKey) {
     return response.status(503).json({ error: "The demo has no configured intent classifier." });
   }
-  const model = groqKey ? "qwen/qwen3.8-27b" : "gemini-3.5-flash-lite";
-  const url = groqKey ? "https://api.groq.com/openai/v1/chat/completions"
-    : `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-  const auth = groqKey ? { Authorization: `Bearer ${groqKey}` } : { "x-goog-api-key": googleKey };
   const transcript = JSON.stringify({ transcript: text });
   const prompt = includeCleanup ? `${extractionInstruction}\n${cleanupInstruction}`
     : includeFields ? extractionInstruction : instruction;
-  const maxTokens = includeCleanup ? 6000 : includeFields ? 900 : 128;
-  const body = groqKey ? {
-    model, temperature: 0, reasoning_effort: "none", max_completion_tokens: includeFields ? maxTokens : 32,
-    ...(includeFields ? { response_format: { type: "json_object" } } : {}),
-    messages: [{ role: "system", content: prompt }, { role: "user", content: transcript }],
-  } : {
-    systemInstruction: { parts: [{ text: prompt }] },
-    contents: [{ parts: [{ text: transcript }] }],
-    generationConfig: { temperature: 0, thinkingConfig: { thinkingLevel: "MINIMAL" }, maxOutputTokens: maxTokens,
-      ...(includeFields ? { responseMimeType: "application/json" } : {}) },
-  };
+  const maxTokens = includeCleanup ? Math.min(4400, Math.max(700, Math.ceil(text.length * 1.5) + 320)) : includeFields ? 650 : 128;
+  const order = includeCleanup ? ["google", "groq"] : ["groq", "google"];
+  const configured = order.filter((provider) => provider === "groq" ? groqKey : googleKey);
+  let failure;
+  for (const provider of configured) {
+    try {
+      const payload = await predict(provider, { groqKey, googleKey, prompt, transcript, maxTokens, includeCleanup, includeFields, text });
+      return response.status(200).json(payload);
+    } catch (error) {
+      failure = error;
+      if (!includeCleanup) break;
+    }
+  }
+  const timedOut = failure?.name === "TimeoutError";
+  return response.status(timedOut ? 504 : 502).json({
+    error: timedOut ? "Intent classification timed out." : failure?.publicMessage || "Could not reach the intent classifier.",
+  });
+};
 
-  try {
+async function predict(provider, { groqKey, googleKey, prompt, transcript, maxTokens, includeCleanup, includeFields, text }) {
+    const groq = provider === "groq";
+    const model = groq ? "qwen/qwen3.8-27b" : "gemini-3.5-flash-lite";
+    const url = groq ? "https://api.groq.com/openai/v1/chat/completions"
+      : `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+    const auth = groq ? { Authorization: `Bearer ${groqKey}` } : { "x-goog-api-key": googleKey };
+    const body = groq ? {
+      model, temperature: 0, reasoning_effort: "none", max_completion_tokens: includeFields ? maxTokens : 32,
+      ...(includeFields ? { response_format: { type: "json_object" } } : {}),
+      messages: [{ role: "system", content: prompt }, { role: "user", content: transcript }],
+    } : {
+      systemInstruction: { parts: [{ text: prompt }] },
+      contents: [{ parts: [{ text: transcript }] }],
+      generationConfig: { temperature: 0, thinkingConfig: { thinkingLevel: "MINIMAL" }, maxOutputTokens: maxTokens,
+        ...(includeFields ? { responseMimeType: "application/json" } : {}) },
+    };
     const result = await fetch(url, {
       method: "POST", headers: { "Content-Type": "application/json", ...auth },
-      body: JSON.stringify(body), signal: AbortSignal.timeout(includeCleanup ? 16000 : includeFields ? 7500 : 4500),
+      body: JSON.stringify(body), signal: AbortSignal.timeout(includeCleanup ? 10000 : includeFields ? 7500 : 4500),
     });
     if (!result.ok) {
-      return response.status(502).json({ error: `Intent classifier returned HTTP ${result.status}.` });
+      throw Object.assign(new Error(), { publicMessage: `Intent classifier returned HTTP ${result.status}.` });
     }
     const data = await result.json();
     const choice = data.choices?.[0];
     const candidate = data.candidates?.[0];
-    const finished = groqKey ? choice?.finish_reason === "stop" : candidate?.finishReason === "STOP";
-    const output = groqKey ? choice?.message?.content : candidate?.content?.parts
+    const finished = groq ? choice?.finish_reason === "stop" : candidate?.finishReason === "STOP";
+    const output = groq ? choice?.message?.content : candidate?.content?.parts
       ?.filter((part) => !part.thought).map((part) => part.text || "").join("");
     let parsed;
     if (includeFields && typeof output === "string") {
@@ -119,19 +137,13 @@ module.exports = async function liveIntent(request, response) {
     }
     const intent = includeFields ? parsed?.intent : typeof output === "string" ? output.trim() : "";
     if (!finished || !Object.hasOwn(labels, intent)) {
-      return response.status(502).json({ error: "Intent classifier returned an invalid label." });
+      throw Object.assign(new Error(), { publicMessage: "Intent classifier returned an invalid label." });
     }
     if (includeFields && (!parsed.fields || typeof parsed.fields !== "object" || Array.isArray(parsed.fields))) {
-      return response.status(502).json({ error: "The classifier did not return valid fields." });
+      throw Object.assign(new Error(), { publicMessage: "The classifier did not return valid fields." });
     }
     const payload = { intent, model };
     if (includeFields) payload.fields = extractedFields(intent, parsed.fields, text);
     if (includeCleanup) payload.cleanedTranscript = checkedTranscript(text, parsed.cleanedTranscript);
-    return response.status(200).json(payload);
-  } catch (error) {
-    const timedOut = error.name === "TimeoutError";
-    return response.status(timedOut ? 504 : 502).json({
-      error: timedOut ? "Intent classification timed out." : "Could not reach the intent classifier.",
-    });
-  }
-};
+    return payload;
+}

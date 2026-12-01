@@ -464,7 +464,7 @@
       const response = await fetch("/api/live-intent", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(final ? { text, includeFields: true, includeCleanup } : { text }),
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(includeCleanup ? 19000 : final ? 10000 : 6500)]),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(includeCleanup ? 24000 : final ? 10000 : 6500)]),
       });
       const data = await response.json().catch(() => ({}));
       if (response.ok && Object.hasOwn(intentLabels, data.intent)) {

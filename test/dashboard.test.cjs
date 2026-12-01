@@ -790,20 +790,33 @@ test("recording automatically streams to configured providers and shares identic
 
 test("intent endpoint keeps the expected label out of the model input and rejects unknown labels", async (t) => {
   const key = process.env.GROQ_API_KEY;
+  const googleKey = process.env.GOOGLE_API_KEY;
+  process.env.GOOGLE_API_KEY = "example-intent-fallback-key";
   process.env.GROQ_API_KEY = "example-intent-key";
   t.after(() => {
     if (key === undefined) delete process.env.GROQ_API_KEY;
     else process.env.GROQ_API_KEY = key;
+    if (googleKey === undefined) delete process.env.GOOGLE_API_KEY;
+    else process.env.GOOGLE_API_KEY = googleKey;
   });
   const transcript = "I paid online but the merchant never received my card payment. NIC 111111234X, sorry, last part 1236X.";
   let output = "payment_dispute";
+  let fallbackCount = 0;
   t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (url.startsWith("https://generativelanguage.googleapis.com/")) {
+      fallbackCount++;
+      assert.equal(options.headers["x-goog-api-key"], "example-intent-fallback-key");
+      return { ok: false, status: 429 };
+    }
     assert.equal(url, "https://api.groq.com/openai/v1/chat/completions");
-    const { messages, response_format: responseFormat } = JSON.parse(options.body);
+    const { messages, response_format: responseFormat, max_completion_tokens: budget } = JSON.parse(options.body);
     assert.match(messages[0].content, /payment_dispute/);
     assert.match(messages[0].content, /internet_uses/);
     assert.deepEqual(JSON.parse(messages[1].content), { transcript });
-    if (output.startsWith("{")) assert.equal(responseFormat.type, "json_object");
+    if (output.startsWith("{")) {
+      assert.equal(responseFormat.type, "json_object");
+      assert.ok(budget < 2000);
+    }
     return { ok: true, json: async () => ({ choices: [{ finish_reason: "stop", message: { content: output } }] }) };
   });
   const request = { method: "POST", body: { text: transcript, expected: "internet_uses" } };
@@ -825,6 +838,7 @@ test("intent endpoint keeps the expected label out of the model input and reject
   }, cleanedTranscript: "I made an online card payment, but the merchant never received it. NIC 111111234X, sorry, ending 1236X." });
   await liveIntent(request, response);
   assert.equal(response.code, 200);
+  assert.equal(fallbackCount, 1);
   assert.equal(response.body.fields.nic, "111111236X");
   assert.equal(response.body.fields.nic_suffix, "1236X");
   assert.match(response.body.cleanedTranscript, /online card payment/);
