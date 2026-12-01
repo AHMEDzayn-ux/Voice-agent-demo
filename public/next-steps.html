@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Next steps for evaluating a Sinhala-English voice agent with task-level spoken language understanding metrics.">
+  <meta name="theme-color" content="#101e21">
+  <title>Next steps · Sinhala voice-agent evaluation</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="next-steps-page">
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="wordmark wordmark-link" href="index.html#benchmark" aria-label="Return to Sinhala STT benchmark">
+        <span class="brand-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        <h1>Sinhala voice-agent benchmark</h1>
+      </a>
+      <nav class="masthead-nav" aria-label="Site pages">
+        <a class="page-link" href="index.html#live">Dashboard</a>
+        <a class="page-link" href="index.html#benchmark">Current benchmark</a>
+        <a class="page-link" href="next-steps.html" aria-current="page">Next steps</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap next-workspace">
+    <section class="next-hero" aria-labelledby="next-title">
+      <div class="next-hero-copy">
+        <p class="eyebrow">Next steps · SLU first</p>
+        <h2 id="next-title">Evaluate whether the agent understands and acts safely—not whether every word is perfect.</h2>
+        <p class="hero-summary">WER and CER remain useful ASR diagnostics. The model-selection decision should come from task-level spoken language understanding, critical-field safety, completion, and turn latency across the full voice-agent pipeline.</p>
+        <div class="hero-actions">
+          <a class="primary-action" href="#scorecard">Use the scorecard</a>
+          <a class="secondary-action" href="#pilot-plan">Build the pilot</a>
+        </div>
+      </div>
+      <div class="focus-rail" aria-label="Evaluation priorities">
+        <article>
+          <span class="rail-label">Primary outcome</span>
+          <strong>Task success</strong>
+          <p>Did the customer’s goal get completed correctly?</p>
+        </article>
+        <article>
+          <span class="rail-label">Safety gate</span>
+          <strong>Exact critical fields</strong>
+          <p>Verify amounts, NICs, accounts, dates and actions before execution.</p>
+        </article>
+        <article class="rail-diagnostic">
+          <span class="rail-label">Diagnostic</span>
+          <strong>WER and CER</strong>
+          <p>Use them to locate ASR weaknesses, not to choose the winning agent alone.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="next-section" id="scorecard" aria-labelledby="scorecard-title">
+      <div class="next-section-heading">
+        <div>
+          <p class="eyebrow">Decision scorecard</p>
+          <h2 id="scorecard-title">Measure the outcome, then explain the failure</h2>
+        </div>
+        <p>Report every metric by scenario, accent, noise condition and code-switch pattern—not only as one aggregate.</p>
+      </div>
+
+      <div class="metric-card-grid">
+        <article class="slu-metric outcome-metric">
+          <span class="metric-kind">Outcome</span>
+          <h3>Task completion rate</h3>
+          <p class="metric-question">Did the customer achieve the intended objective?</p>
+          <p class="metric-formula">Successful tasks ÷ attempted tasks</p>
+          <span class="metric-direction">Higher is better</span>
+        </article>
+        <article class="slu-metric">
+          <span class="metric-kind">Understanding</span>
+          <h3>Intent accuracy</h3>
+          <p class="metric-question">Did the agent identify why the customer called?</p>
+          <p class="metric-formula">Correct intents ÷ total intents</p>
+          <span class="metric-direction">Higher is better</span>
+        </article>
+        <article class="slu-metric">
+          <span class="metric-kind">Extraction</span>
+          <h3>Slot accuracy</h3>
+          <p class="metric-question">Did it recover the information needed for the workflow?</p>
+          <p class="metric-formula">Correct slots ÷ expected slots</p>
+          <span class="metric-direction">Higher is better</span>
+        </article>
+        <article class="slu-metric gate-metric">
+          <span class="metric-kind">Safety gate</span>
+          <h3>Critical entity exact match</h3>
+          <p class="metric-question">Were identifiers, amounts, times and corrected values exact?</p>
+          <p class="metric-formula">Exact critical entities ÷ expected critical entities</p>
+          <span class="metric-direction">Must pass before action</span>
+        </article>
+        <article class="slu-metric gate-metric">
+          <span class="metric-kind">Safety gate</span>
+          <h3>False execution rate</h3>
+          <p class="metric-question">Did the system execute an incorrect or unsupported action?</p>
+          <p class="metric-formula">Incorrect actions ÷ executed actions</p>
+          <span class="metric-direction">Lower is better · target zero</span>
+        </article>
+        <article class="slu-metric">
+          <span class="metric-kind">Conversation</span>
+          <h3>Clarification quality</h3>
+          <p class="metric-question">Did it ask only when ambiguity mattered?</p>
+          <p class="metric-formula">Calls with clarification ÷ total calls; label each ask as necessary or unnecessary</p>
+          <span class="metric-direction">Reduce unnecessary asks</span>
+        </article>
+        <article class="slu-metric">
+          <span class="metric-kind">Responsiveness</span>
+          <h3>End-to-end latency</h3>
+          <p class="metric-question">How long after the caller stopped did reply audio begin?</p>
+          <p class="metric-formula">Response audio start − customer speech end</p>
+          <span class="metric-direction">Report p50 · p95 · p99</span>
+        </article>
+      </div>
+
+      <aside class="acceptance-note" aria-label="Safety rule">
+        <strong>A composite score cannot cancel a safety failure.</strong>
+        <p>Keep false execution and action-time critical-field accuracy as independent acceptance gates. When a critical value is uncertain, the correct behaviour is to clarify, verify against the banking backend, or abstain.</p>
+      </aside>
+    </section>
+
+    <section class="next-section" aria-labelledby="pipeline-title">
+      <div class="next-section-heading">
+        <div>
+          <p class="eyebrow">Target architecture</p>
+          <h2 id="pipeline-title">Extract meaning from noisy speech, then verify what must be exact</h2>
+        </div>
+        <p>Do not make perfect transcript cleanup a prerequisite for understanding.</p>
+      </div>
+
+      <div class="slu-flow" aria-label="Error-tolerant spoken language understanding pipeline">
+        <article><span>1</span><strong>Caller audio</strong><p>Sinhala, English and natural code-switching</p></article>
+        <article><span>2</span><strong>Multilingual STT</strong><p>Stream the best available transcript and alternatives</p></article>
+        <article><span>3</span><strong>Semantic extraction</strong><p>Intent, slots, uncertainty and self-corrections</p></article>
+        <article class="flow-verify"><span>4</span><strong>Critical-field verification</strong><p>Validate format, repeat back, reprocess audio or use DTMF/backend checks</p></article>
+        <article class="flow-action"><span>5</span><strong>Authenticated workflow</strong><p>Act only with verified fields and policy approval</p></article>
+      </div>
+
+      <div class="two-paths">
+        <article>
+          <p class="eyebrow">Semantic path</p>
+          <h3>Tolerate harmless wording errors</h3>
+          <p>Intent, issue type, urgency and broad context can remain correct even when the raw transcript is imperfect.</p>
+        </article>
+        <article>
+          <p class="eyebrow">Exact-value path</p>
+          <h3>Never guess missing digits</h3>
+          <p>NICs, account numbers, amounts, email addresses and corrected values require exact-match checks and targeted confirmation.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="next-section" aria-labelledby="code-switch-title">
+      <div class="next-section-heading">
+        <div>
+          <p class="eyebrow">Code-switching diagnostics</p>
+          <h2 id="code-switch-title">Add metrics that reveal whether the LLM recovered the meaning</h2>
+        </div>
+        <p>These supplement the core scorecard and make Sinhala–English failure modes visible.</p>
+      </div>
+      <div class="table-scroll evidence-table next-table" role="region" aria-label="Code-switching evaluation metrics" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">Metric</th><th scope="col">What it measures</th><th scope="col">Formula</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Semantic recovery rate</th><td>Meaning recovered despite an ASR error</td><td>Recovered affected units ÷ affected semantic units</td></tr>
+            <tr><th scope="row">Self-correction accuracy</th><td>Whether “sorry, change the ending” updates the earlier value</td><td>Correctly applied corrections ÷ customer corrections</td></tr>
+            <tr><th scope="row">Code-switching intent accuracy</th><td>Intent recognition on mixed-language utterances</td><td>Correct code-switched intents ÷ code-switched utterances</td></tr>
+            <tr><th scope="row">Numeric exact match</th><td>Exact reconstruction of amounts and identifiers</td><td>Exact numeric entities ÷ expected numeric entities</td></tr>
+            <tr><th scope="row">Unnecessary clarification rate</th><td>Extra questions when the input was already actionable</td><td>Unnecessary asks ÷ all clarification asks</td></tr>
+            <tr><th scope="row">Entity hallucination rate</th><td>Unsupported values invented by the pipeline</td><td>Unsupported entities ÷ extracted entities</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="next-section example-section" aria-labelledby="example-title">
+      <div class="next-section-heading">
+        <div>
+          <p class="eyebrow">Synthetic payment example</p>
+          <h2 id="example-title">Score the correction, not the transcript’s prettiness</h2>
+        </div>
+        <p>The example from the discussion is synthetic; the final value still needs normal workflow verification.</p>
+      </div>
+      <div class="example-grid">
+        <article class="example-card">
+          <span class="example-label">Initial extraction</span>
+          <strong class="example-value">942561234V</strong>
+          <p>The caller then corrects the ending to <code>1235V</code>.</p>
+        </article>
+        <article class="example-card example-result">
+          <span class="example-label">Self-correction applied</span>
+          <strong class="example-value">942561235V</strong>
+          <p>Measure this with self-correction accuracy and critical entity exact match.</p>
+        </article>
+        <article class="example-card">
+          <span class="example-label">Agent behaviour</span>
+          <strong>Verify before use</strong>
+          <p>Format validity alone does not authenticate the customer or prove the field is correct.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="next-section" id="pilot-plan" aria-labelledby="pilot-title">
+      <div class="next-section-heading">
+        <div>
+          <p class="eyebrow">Pilot plan</p>
+          <h2 id="pilot-title">Turn the current demo into an end-to-end SLU benchmark</h2>
+        </div>
+        <p>A 100–200 utterance set is enough for an initial engineering comparison, not production certification.</p>
+      </div>
+
+      <ol class="pilot-steps">
+        <li><span>01</span><div><h3>Define the schema</h3><p>List intents, required slots, critical fields, allowed actions, clarification rules and success criteria for each banking scenario.</p></div></li>
+        <li><span>02</span><div><h3>Build representative audio</h3><p>Cover accents, fast speech, pauses, code-switching, self-corrections, names, alphanumeric identifiers and realistic telephone noise.</p></div></li>
+        <li><span>03</span><div><h3>Create human ground truth</h3><p>Label the transcript, intent, slots, critical exact values, corrections, whether clarification is necessary, and the expected final action.</p></div></li>
+        <li><span>04</span><div><h3>Freeze the downstream agent</h3><p>Use the same LLM, prompt, tools, audio, segmentation and workflow policy when comparing STT providers.</p></div></li>
+        <li><span>05</span><div><h3>Instrument the complete turn</h3><p>Record speech end, ASR events, extracted JSON, confidence/abstention, clarification, tool action, completion and response-audio start.</p></div></li>
+        <li><span>06</span><div><h3>Choose on SLU and safety</h3><p>Rank task completion and semantic accuracy only among systems that pass false-execution and critical-field gates. Keep WER/CER in the failure analysis.</p></div></li>
+      </ol>
+
+      <div class="report-strip" aria-label="Minimum benchmark report">
+        <strong>Minimum report</strong>
+        <span>IA</span><span>SA</span><span>CEEM</span><span>CR + UCR</span><span>FER</span><span>TCR</span><span>p50 / p95 / p99</span><span>WER / CER diagnostic</span>
+      </div>
+    </section>
+
+    <section class="next-cta" aria-labelledby="next-cta-title">
+      <div><p class="eyebrow">Working principle</p><h2 id="next-cta-title">Build a voice agent, not a transcription service.</h2></div>
+      <p>Optimize for semantic accuracy and task success while enforcing exactness wherever the business operation requires it.</p>
+      <a class="primary-action" href="index.html#benchmark">Return to the benchmark</a>
+    </section>
+  </main>
+</body>
+</html>

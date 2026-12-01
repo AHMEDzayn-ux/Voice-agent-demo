@@ -9,7 +9,8 @@ A benchmark demo for Sinhala call-center speech recognition. Live test compares 
 3. Compare **Raw** and **LLM cleanup** for either captured provider. Flash-Lite output and the added request time come from the capture. The noisy pause sample includes the successful retry capture.
 4. The simulated scenarios load the supplied exact wording automatically. **Live test → Transcript comparison and accuracy** lets you select a provider and compare raw and LLM outputs with the reference. **Cleanup** offers the same comparison for the two captured providers. Changed and extra words are highlighted, and missing words are struck through. For a microphone recording, paste the reference after the run. Reference edits stay in the browser tab.
 5. Open **Benchmarks** for intent, critical details, and first-text timing across four recorded scenarios. Select a scenario to hear the audio and inspect every tested model. Enter monthly caller audio minutes in **Costs** for a source-linked estimate. **Deployment** includes the Azure region comparison and call-center rollout checks.
-6. Choose **Load real calls** and select the separate private replay file from your computer. The tab loads the recording and captured transcripts locally. Keep the file outside the repository and deployment.
+6. Open **Next steps** for the proposed SLU-first scorecard, code-switching diagnostics, safety gates, architecture, and pilot plan. WER and CER remain diagnostic metrics rather than the main model-selection criteria.
+7. Choose **Load real calls** and select the separate private replay file from your computer. The tab loads the recording and captured transcripts locally. Keep the file outside the repository and deployment.
 
 ## Deploy to Vercel
 
