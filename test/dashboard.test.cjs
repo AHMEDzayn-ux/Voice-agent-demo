@@ -11,6 +11,7 @@ const liveSession = require("../api/live-session.js");
 const liveCleanup = require("../api/live-cleanup.js");
 const liveIntent = require("../api/live-intent.js");
 const { resolveSpokenNic, spokenNicSuffix } = require("../lib/spoken-nic.js");
+const { spokenSplitRupees, normalizePaymentTranscript, hasApproximateHour } = require("../lib/payment-transcript.js");
 const { readDictatedDigits } = require("../lib/dictated-digits.js");
 const groqTranscribe = require("../api/groq-transcribe.js");
 
@@ -858,6 +859,20 @@ test("spoken NIC resolution applies a full restatement or a suffix correction wi
   assert.equal(resolveSpokenNic(partialLegacyNic, "942561241235"), null);
   assert.equal(resolveSpokenNic("NIC number එක 942561234V... ආ නෑ, අන්තිමට...", "942561234V"), null);
   assert.equal(resolveSpokenNic("NIC number එක 942561234V. Email එක අලුත්."), "942561234V");
+});
+
+test("noisy Nova-3 output merges the split rupee amount and keeps the corrected ending without inventing the full NIC", () => {
+  const text = "හැලෝ මට මගේ ක් රඩිට් කාඩ් එකේ එකක් ගැන පොඩ්ඩක් දැනගන්න ඕනේ ඊයේ හවස හතරයි විතර මම ඔන්ලයින් පේමන්ට් එකක් කළා රුපියල් 28500ක් 50ක් ඒක මගේ එකවුන්ට් එකෙන් දිඩක් වෙලා තියෙනවා හැබැයි මර්න්ට් එකට ගිහින් නැහැ කියලා ඇප් එකේ පෙන්නන්නේ. මගේ එස නම්බ් එක ඉන්න පොඩ්ඩක් 94 25යි 61යි 24යි v අ නෑ නැ සොරි අන්තිමට 12 35 වීන්න ඕනේ අ මගේ ඉමේල් එක අපැහැදිලියි.";
+  assert.equal(spokenSplitRupees(text), "28550");
+  assert.equal(spokenSplitRupees("රුපියල් 28500ක් හෝ 50ක්"), null);
+  assert.equal(spokenSplitRupees("රුපියල් 28501ක් 50ක්"), null);
+  assert.equal(spokenSplitRupees("28500ක් 50ක්"), null);
+  assert.match(normalizePaymentTranscript(text), /credit card.*online payment.*28,550.*account එකෙන් deduct.*merchant/);
+  assert.equal(hasApproximateHour(text), true);
+  assert.equal(hasApproximateHour("ඊයේ හවස 4.45ට විතර"), false);
+  assert.equal(spokenNicSuffix(text, true), "1235V");
+  assert.equal(resolveSpokenNic(text, "942561241235", true), null);
+  assert.equal(spokenNicSuffix("මගේ එස නම්බ් එක 94 25 61 24 අ නෑ සොරි අන්තිමට 12 35", true), null);
 });
 
 test("cleanup preserves numbers, dialect and email while allowing supported formatting", async (t) => {

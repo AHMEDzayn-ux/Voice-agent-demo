@@ -337,6 +337,15 @@
     }
     renderNumberReview(run, provider, parts, complete);
     const fields = result?.fields;
+    const keyFields = get("live-review-key-fields");
+    const keys = ["amount_lkr", "payment_time", "nic", "nic_suffix"].filter((key) => Object.hasOwn(run?.intent.reference || {}, key));
+    keyFields.hidden = !fields || !keys.length;
+    keyFields.replaceChildren();
+    if (fields) {
+      for (const key of keys) {
+        keyFields.append(make("dt", fieldName(key)), make("dd", fieldValue(key, fields[key])));
+      }
+    }
     get("live-resolved").hidden = !fields || !Object.keys(fields).length;
     get("live-resolved-fields").replaceChildren();
     if (fields && Object.keys(fields).length) {

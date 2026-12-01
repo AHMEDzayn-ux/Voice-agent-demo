@@ -2,6 +2,7 @@
 
 const { labels, slots, normalizeSlot } = require("../public/intent-labels.js");
 const { resolveSpokenNic, spokenNicSuffix, validNic } = require("../lib/spoken-nic.js");
+const { spokenSplitRupees, normalizePaymentTranscript, hasApproximateHour } = require("../lib/payment-transcript.js");
 
 const instruction = [
   "Classify the speaker’s primary intent in this Sinhala or Sinhala-English speech transcript.",
@@ -28,6 +29,7 @@ const cleanupInstruction = [
   "Keep the caller's wording, dialect, chronology and self-corrections. Do not translate or summarize.",
   "Use normal written spelling for clearly spoken loanwords, amounts and times. For identifiers and emails write only what the transcript supports.",
   "Preserve the spoken correction in the transcript. Report its resolved value in fields; do not invent missing digits to make the identifier valid.",
+  "Repair clear recognition errors when context supports them, even if some other parts remain unclear. For example, spell a phonetic credit card or online payment as the corresponding English term.",
   "Keep uncertain wording or mark an unclear portion. Never add details from the list of intent or field labels.",
 ].join(" ");
 
@@ -47,10 +49,13 @@ const exactPatterns = {
 };
 
 function extractedFields(intent, output, text) {
+  const payment = intent === "payment_dispute";
   return Object.fromEntries(Object.entries(slots[intent] || {}).map(([key, description]) => {
+    if (key === "payment_time" && hasApproximateHour(text)) return [key, null];
     const normalized = normalizeSlot(key, output?.[key]);
-    const value = key === "nic" ? resolveSpokenNic(text, normalized)
-      : key === "nic_suffix" ? spokenNicSuffix(text) ?? normalized : normalized;
+    const value = key === "nic" ? resolveSpokenNic(text, normalized, payment)
+      : key === "nic_suffix" ? spokenNicSuffix(text, payment) ?? normalized
+        : key === "amount_lkr" && payment ? spokenSplitRupees(text) ?? normalized : normalized;
     const pattern = Object.hasOwn(exactPatterns, key) ? exactPatterns[key] : null;
     const valid = description.endsWith("(boolean)") ? typeof value === "boolean"
       : typeof value === "string" && value.length <= 200 && (!pattern || pattern.test(value));
@@ -81,7 +86,7 @@ module.exports = async function liveIntent(request, response) {
   if (!groqKey && !googleKey) {
     return response.status(503).json({ error: "The demo has no configured intent classifier." });
   }
-  const transcript = JSON.stringify({ transcript: text });
+  const transcript = JSON.stringify({ transcript: includeCleanup && spokenSplitRupees(text) ? normalizePaymentTranscript(text) : text });
   const prompt = includeCleanup ? `${extractionInstruction}\n${cleanupInstruction}`
     : includeFields ? extractionInstruction : instruction;
   const maxTokens = includeCleanup ? Math.min(4400, Math.max(700, Math.ceil(text.length * 1.5) + 320)) : includeFields ? 650 : 128;
@@ -145,6 +150,9 @@ async function predict(provider, { groqKey, googleKey, prompt, transcript, maxTo
     }
     const payload = { intent, model };
     if (includeFields) payload.fields = extractedFields(intent, parsed.fields, text);
-    if (includeCleanup) payload.cleanedTranscript = checkedTranscript(text, parsed.cleanedTranscript);
+    if (includeCleanup) {
+      const cleaned = checkedTranscript(text, parsed.cleanedTranscript);
+      payload.cleanedTranscript = cleaned && intent === "payment_dispute" ? normalizePaymentTranscript(cleaned) : cleaned;
+    }
     return payload;
 }
