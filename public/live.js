@@ -44,20 +44,7 @@
       label: `${scenarioLabel} · Telephone + ${noise} noise`,
       audio: `assets/${prefix}-phone-${noise}.wav`,
     }))];
-  }).concat([
-    { id: "urban_fast/original", label: "Fast urban speech · Original", audio: "assets/urban-fast-original.mp4" },
-    { id: "urban_fast/phone_clean", label: "Fast urban speech · Telephone (G.711 A-law)", audio: "assets/urban-fast-phone-clean.wav" },
-    { id: "urban_fast/phone_fan", label: "Fast urban speech · Telephone + fan noise", audio: "assets/urban-fast-phone-fan.wav" },
-    { id: "urban_fast/phone_office", label: "Fast urban speech · Telephone + office noise", audio: "assets/urban-fast-phone-office.wav" },
-    { id: "southern_accent/clean", label: "Southern Sinhala accent · Clean recording", audio: "assets/southern-accent.wav" },
-    { id: "southern_accent/phone_clean", label: "Southern Sinhala accent · Telephone (G.711 A-law)", audio: "assets/southern-accent-phone-clean.wav" },
-    { id: "southern_accent/phone_fan", label: "Southern Sinhala accent · Telephone + fan noise", audio: "assets/southern-accent-phone-fan.wav" },
-    { id: "southern_accent/phone_office", label: "Southern Sinhala accent · Telephone + office noise", audio: "assets/southern-accent-phone-office.wav" },
-    { id: "upcountry_accent/clean", label: "Upcountry Sinhala · Clean recording", audio: "assets/upcountry-clean.wav" },
-    { id: "upcountry_accent/phone_clean", label: "Upcountry Sinhala · Telephone (G.711 A-law)", audio: "assets/upcountry-phone-clean.wav" },
-    { id: "upcountry_accent/phone_fan", label: "Upcountry Sinhala · Telephone + fan noise", audio: "assets/upcountry-phone-fan.wav" },
-    { id: "upcountry_accent/phone_office", label: "Upcountry Sinhala · Telephone + office noise", audio: "assets/upcountry-phone-office.wav" },
-  ]);
+  }).concat(window.RecordedScenarios.recordings);
   let localFile = null;
   let current = null;
   let lastRun = null;

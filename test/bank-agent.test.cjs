@@ -4,10 +4,15 @@ const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const test = require("node:test");
+const { runInNewContext } = require("node:vm");
 const bankAgent = require("../api/bank-agent.js");
 const bankVoice = require("../api/bank-voice.js");
 const liveSession = require("../api/live-session.js");
 const { readAccount } = require("../lib/bank-demo.js");
+const publicFile = (name) => join(__dirname, "../public", name);
+const references = { window: {} };
+runInNewContext(readFileSync(publicFile("assets/references.js"), "utf8"), references);
+runInNewContext(readFileSync(publicFile("recorded-scenarios.js"), "utf8"), references);
 
 function response() {
   return {
@@ -44,6 +49,66 @@ test("account extraction preserves zeros and requires a full correction in Sinha
   assert.equal(readAccount("Account number 0045889201, sorry, ending 10"), null);
   assert.equal(readAccount("NIC 0045889210"), null);
   assert.equal(readAccount("0045889210", true), "0045889210");
+});
+
+test("the live and agent pickers use the same twelve recorded fixtures", () => {
+  const { groups, recordings } = references.window.RecordedScenarios;
+  const page = readFileSync(publicFile("bank-agent.html"), "utf8");
+  assert.match(page, /id="bank-recording"/);
+  assert.match(page, /recorded-scenarios\.js[\s\S]*bank-agent\.js/);
+  assert.match(readFileSync(publicFile("index.html"), "utf8"), /recorded-scenarios\.js[\s\S]*live\.js/);
+  assert.equal(new Set(recordings.map((clip) => clip.id)).size, 12);
+  for (const scenario of Object.keys(groups)) {
+    assert.ok(page.includes(`value="${scenario}"`));
+    assert.ok(references.window.DEMO_REFERENCES[scenario]);
+    assert.equal(recordings.filter((clip) => clip.scenario === scenario).length, 4);
+  }
+  for (const clip of recordings) assert.ok(readFileSync(publicFile(clip.audio)).length > 1000);
+});
+
+test("recorded calls take separate verified paths and apply the spoken corrections", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => ({ ok: false, status: 429 }));
+  const { DEMO_REFERENCES: script } = references.window;
+  const turn = (transcript, session) => call(bankAgent, { language: "en", transcript, session });
+  const verify = (session, demoCode) => call(bankAgent, { language: "en", session, demoCode });
+  const confirm = (session) => call(bankAgent, { language: "en", session, confirmSlot: true });
+
+  const southern = (await turn(script.southern_accent)).body;
+  assert.equal(southern.intent, "technician");
+  assert.equal(southern.confirmation, "0045889210");
+  assert.equal(southern.fields.visitTime, "10:30");
+  assert.equal(southern.offer, undefined);
+  assert.equal((await confirm(southern.session)).body.tool, undefined);
+  const outage = (await verify(southern.session, "2468")).body;
+  assert.equal(outage.offer.time, "10:30");
+  assert.match((await confirm(outage.session)).body.tool.result, /NET-DEMO-217-CONF/);
+  const badAccount = (await turn(script.southern_accent.replace("0045-8892-10", "0245-8892-10"))).body;
+  assert.equal((await verify(badAccount.session, "2468")).body.tool.status, "Blocked");
+
+  const upcountry = (await turn(script.upcountry_accent)).body;
+  assert.equal(upcountry.intent, "prescription");
+  assert.equal(upcountry.confirmation, "196523401198");
+  assert.equal(upcountry.fields.phone, "0714589920");
+  assert.equal(upcountry.fields.deadline, "11:00");
+  const badCode = (await verify(upcountry.session, "2468")).body;
+  assert.equal(badCode.tool.status, "Blocked");
+  assert.equal(badCode.offer, undefined);
+  const delivery = (await verify(upcountry.session, "8642")).body;
+  assert.equal(delivery.offer.time, "10:15");
+  assert.match(delivery.tool.result, /Callback number matches/);
+  assert.match((await confirm(delivery.session)).body.tool.result, /RX-DEMO-108-CONF/);
+  const impossible = (await turn("Delivery before 10:00.", delivery.session)).body;
+  assert.equal(impossible.tool.status, "Deadline unavailable");
+  assert.equal(impossible.offer, null);
+
+  const urban = (await turn(script.urban_fast)).body;
+  assert.equal(urban.intent, "dispute");
+  assert.equal(urban.confirmation, "942561235V");
+  assert.equal(urban.fields.amount, "28550");
+  assert.match((await verify(urban.session, "2468")).body.tool.result, /DEMO-1042.*28,550/);
+  const partial = (await turn(script.urban_fast.replace("942561234V", "94V"))).body;
+  assert.equal(partial.confirmation, undefined);
+  assert.equal(partial.tool.status, "Waiting for verification");
 });
 
 test("the bank agent verifies the spoken account before a lookup and keeps public queries available", async (t) => {

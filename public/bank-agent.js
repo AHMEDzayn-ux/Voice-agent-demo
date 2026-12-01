@@ -2,11 +2,15 @@
 
 (() => {
   const get = (id) => document.getElementById(`bank-${id}`);
-  const { post, bytes, openRecognizer, prepareSample, playSample, speechLocale, wait } = window.BankAudio;
-  const configurations = ["scenario", "language", "stt", "tts"];
+  const { post, bytes, openRecognizer, prepareSample, playSample, wait } = window.BankAudio;
+  const { groups, recordings } = window.RecordedScenarios;
+  const configurations = ["scenario", "recording", "language", "stt", "tts"];
   const names = { azure: "Azure Speech", gemini: "Gemini Live", deepgram: "Nova-3" };
-  const intentNames = { balance: "Balance inquiry", dispute: "Missing card payment", hours: "Branch hours", lost_card: "Lost card", help: "Help / clarification" };
-  const tools = { get_balance: "Balance lookup", get_dispute_status: "Dispute lookup", get_branch_hours: "Branch-hours lookup", verify_demo_customer: "Demo verification" };
+  const intentNames = { balance: "Balance inquiry", dispute: "Missing card payment", hours: "Branch hours", lost_card: "Lost card",
+    technician: "Internet outage / technician visit", prescription: "Prescription status / delivery", help: "Help / clarification" };
+  const tools = { get_balance: "Balance lookup", get_dispute_status: "Dispute lookup", get_branch_hours: "Branch-hours lookup",
+    verify_demo_customer: "Demo verification", get_outage_ticket: "Outage ticket lookup",
+    get_prescription_delivery: "Prescription and delivery lookup", confirm_demo_slot: "Demo slot confirmation" };
   const labels = { si: "si", ta: "ta", en: "en" };
   const sampleAccount = "0045889210";
   const scenarios = {
@@ -20,7 +24,6 @@
     },
     dispute: {
       label: "Sample caller · missing card payment",
-      recording: "assets/urban-fast-phone-office.wav",
       text: {
         si: "මගේ credit card එකෙන් රුපියල් 28,550ක් deduct වෙලා, හැබැයි merchant ට payment එක ලැබිලා නැහැ. ඒ payment dispute එකේ status එක බලන්න පුළුවන්ද?",
         ta: "என் credit card இலிருந்து 28,550 ரூபாய் கழிக்கப்பட்டது. ஆனால் வணிகருக்குப் payment கிடைக்கவில்லை. அந்தப் புகாரின் நிலை என்ன?",
@@ -37,6 +40,7 @@
   let active;
   let lastReply;
   let replyUrl;
+  let fallbackIdentity = sampleAccount;
 
   const settings = () => Object.fromEntries(configurations.map((key) => [key, get(key).value]));
   const status = (message) => { get("status").textContent = message; };
@@ -52,14 +56,23 @@
   function refreshControls() {
     const { scenario, language } = settings();
     const demo = scenarios[scenario];
-    get("sample-title").textContent = demo.label;
-    get("sample-text").lang = labels[language];
-    get("sample-text").textContent = demo.text[language];
-    const archived = Boolean(demo.recording && language === "si");
+    const archived = Object.hasOwn(groups, scenario);
+    const picker = get("recording");
+    if (archived && picker.dataset.scenario !== scenario) {
+      picker.replaceChildren(...recordings.filter((entry) => entry.scenario === scenario)
+        .map((entry) => new Option(entry.conditionLabel, entry.id)));
+      picker.dataset.scenario = scenario;
+    }
+    get("recording-controls").hidden = !archived;
+    get("sample-title").textContent = archived ? groups[scenario].label : demo.label;
+    get("sample-text").lang = archived ? "si" : labels[language];
+    get("sample-text").textContent = archived ? window.DEMO_REFERENCES[scenario] : demo.text[language];
+    get("sample-audio").textContent = archived ? "Play recording through STT" : "Play sample through STT";
+    get("sample-text-action").textContent = archived ? "Use reference transcript" : "Use sample text";
     get("sample-note").textContent = archived
-      ? "Audio mode uses the existing telephone + office-noise payment recording. Text mode uses the short script above."
+      ? "The recording is in Sinhala. Use the reference transcript to compare the same workflow with speech recognition skipped."
       : "Audio mode reads this synthetic caller turn, then streams it to the selected recognizer.";
-    for (const name of [...configurations, "sample-text-action", "send", "verify", "correct", "replay-voice", "demo-account"]) {
+    for (const name of [...configurations, "sample-text-action", "send", "verify", "correct", "replay-voice", "demo-account", "confirm-slot"]) {
       get(name).disabled = Boolean(active);
     }
     get("sample-audio").disabled = Boolean(active) || !canUseStt() || (!archived && !cloudVoiceForSample());
@@ -84,15 +97,18 @@
     get("intent-trace").textContent = result.intent
       ? `${intentNames[result.intent]} · ${result.planner} · ${time(result.agentMs)}`
       : `${result.planner} · ${time(result.agentMs)}`;
-    get("field-trace").textContent = [
+    if (result.fields) get("field-trace").textContent = [
       result.fields?.account ? `Account ${result.fields.account}` : "",
       result.fields?.amount ? `Amount LKR ${result.fields.amount}` : "",
       result.fields?.nic ? `NIC ${result.fields.nic}` : "",
       result.fields?.possibleNic ? `Possible NIC ${result.fields.possibleNic} · confirm separately` : "",
+      result.fields?.visitTime ? `Requested visit ${result.fields.visitTime}` : "",
+      result.fields?.deadline ? `Delivery before ${result.fields.deadline}` : "",
+      result.fields?.phone ? `Callback ${result.fields.phone}` : "",
     ].filter(Boolean).join(" · ");
     get("tool-trace").textContent = [
-      result.verified ? `Demo account verified · ending ${result.verified.slice(-4)}` : "",
-      result.tool ? `${tools[result.tool.name]} · ${result.tool.status}. ${result.tool.result}` : "No database lookup required for this turn.",
+      result.verified ? `Demo ${result.verifiedKind && result.verifiedKind !== "account" ? "NIC" : "account"} verified · ending ${result.verified.slice(-4)}` : "",
+      result.tool ? `${tools[result.tool.name] || result.tool.name} · ${result.tool.status}. ${result.tool.result}` : "No database lookup required for this turn.",
     ].filter(Boolean).join(" · ");
   }
 
@@ -149,15 +165,20 @@
   }
 
   async function sendTurn(run, data) {
-    status(data.demoCode === undefined ? "Preparing the agent reply…" : "Checking the demo code…");
+    status(data.confirmSlot ? "Confirming the demo slot…" : data.demoCode === undefined ? "Preparing the agent reply…" : "Checking the demo code…");
     const result = await post("/api/bank-agent", { language: run.config.language, session, ...data }, run.signal);
     run.signal.throwIfAborted();
     session = result.session;
     get("verification").hidden = !result.confirmation;
     get("demo-account").hidden = Boolean(result.confirmation || result.tool?.status !== "Waiting for verification");
+    fallbackIdentity = result.intent === "prescription" ? "196523401198"
+      : result.intent === "dispute" && run.config.scenario === "urban_fast" ? "942561235V" : sampleAccount;
+    get("demo-account").textContent = fallbackIdentity === sampleAccount ? "Enter demo account" : "Enter demo NIC";
+    get("confirm-title").textContent = result.confirmationKind && result.confirmationKind !== "account" ? "Confirm the NIC" : "Confirm the account";
+    get("slot").hidden = !result.offer;
+    get("slot-label").textContent = result.offer ? `Tomorrow at ${result.offer.time}` : "";
     get("confirmation").textContent = result.confirmation ? [...result.confirmation].join(" ") : "";
     get("code").value = "";
-    if (result.confirmation) get("code").focus();
     showTrace(result);
     utterance("Agent", result.reply, run.config.language);
     lastReply = result.reply;
@@ -181,14 +202,14 @@
     }
   }
 
-  function textTurn(text, source = "Typed text") {
+  function textTurn(text, source = "Typed text", callerLanguage) {
     const message = text.trim();
     if (!message) return;
     return operate(async (run) => {
       clearVoice();
       get("stt-trace").textContent = `${source} · speech recognition skipped`;
       get("raw").textContent = message;
-      utterance("Caller", message, run.config.language);
+      utterance("Caller", message, callerLanguage || run.config.language);
       await sendTurn(run, { transcript: message });
     });
   }
@@ -196,8 +217,10 @@
   function speechTurn(useMic) {
     return operate(async (run) => {
       clearVoice();
-      const { language, stt, scenario } = run.config;
+      const { language, stt, scenario, recording } = run.config;
       const demo = scenarios[scenario];
+      const archived = !useMic && Object.hasOwn(groups, scenario) ? recordings.find((entry) => entry.id === recording) : null;
+      const inputLanguage = archived ? "si" : language;
       let audio;
       run.context = new AudioContext(useMic ? { sampleRate: 16000 } : {});
       await run.context.resume();
@@ -209,8 +232,7 @@
         run.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
         await run.context.audioWorklet.addModule("mic-pcm.js");
       } else {
-        const archived = demo.recording && language === "si";
-        const source = archived || bytes((await post("/api/bank-voice", {
+        const source = archived?.audio || bytes((await post("/api/bank-voice", {
           engine: cloudVoiceForSample(), language, text: demo.text[language], caller: true,
         }, run.signal)).audio).buffer;
         audio = await prepareSample(run.context, source, run.signal);
@@ -220,7 +242,7 @@
       let started;
       let recognitionError;
       const final = [];
-      const client = await openRecognizer(stt, language, run.signal, (text, isFinal) => {
+      const client = await openRecognizer(stt, inputLanguage, run.signal, (text, isFinal) => {
         if (run.signal.aborted) return;
         if (text.trim() && started !== undefined) first ??= performance.now() - started;
         if (isFinal && text.trim()) final.push(text.trim());
@@ -263,12 +285,12 @@
       run.signal.throwIfAborted();
       const text = final.join(" ").trim();
       get("raw").textContent = text || interim;
-      get("stt-trace").textContent = `${names[stt]} · ${first === undefined ? "no speech detected" : `first text ${time(first)}`} · turn ${time(performance.now() - started)}`;
+      get("stt-trace").textContent = `${names[stt]}${archived ? ` · ${archived.conditionLabel}` : ""} · ${first === undefined ? "no speech detected" : `first text ${time(first)}`} · turn ${time(performance.now() - started)}`;
       if (recognitionError || ended === false || !text) {
         if (text || interim) get("message").value = text || interim;
         throw new Error(`${recognitionError || "No complete transcript returned."} Repeat the turn or review the text and use Send text.`);
       }
-      utterance("Caller", text, language);
+      utterance("Caller", text, inputLanguage);
       await sendTurn(run, { transcript: text });
     });
   }
@@ -283,6 +305,7 @@
     get("message").value = "";
     get("code").value = "";
     get("verification").hidden = true;
+    get("slot").hidden = true;
     get("demo-account").hidden = true;
     get("stt-trace").textContent = "Waiting for a turn.";
     get("intent-trace").textContent = "Waiting for a transcript.";
@@ -294,10 +317,20 @@
   }
 
   get("reset").addEventListener("click", reset);
-  for (const key of ["scenario", "language"]) get(key).addEventListener("change", reset);
+  for (const key of ["scenario", "recording", "language"]) get(key).addEventListener("change", reset);
   for (const key of ["stt", "tts"]) get(key).addEventListener("change", refreshControls);
-  get("sample-text-action").addEventListener("click", () => textTurn(scenarios[get("scenario").value].text[get("language").value], "Sample text"));
-  get("sample-audio").addEventListener("click", () => speechTurn(false));
+  get("sample-text-action").addEventListener("click", () => {
+    const { scenario, language } = settings();
+    if (Object.hasOwn(groups, scenario)) {
+      reset();
+      void textTurn(window.DEMO_REFERENCES[scenario], "Reference transcript", "si");
+    }
+    else void textTurn(scenarios[scenario].text[language], "Sample text");
+  });
+  get("sample-audio").addEventListener("click", () => {
+    if (Object.hasOwn(groups, get("scenario").value)) reset();
+    void speechTurn(false);
+  });
   get("mic").addEventListener("click", () => speechTurn(true));
   get("stop").addEventListener("click", () => active?.finishMic?.());
   get("message-form").addEventListener("submit", (event) => {
@@ -312,12 +345,16 @@
     const code = get("code").value.trim();
     if (/^\d{4}$/.test(code)) void operate((run) => sendTurn(run, { demoCode: code }));
   });
-  get("demo-account").addEventListener("click", () => textTurn(sampleAccount, "Demo account entered as text"));
+  get("demo-account").addEventListener("click", () => {
+    const label = fallbackIdentity === sampleAccount ? "Account number" : "NIC";
+    void textTurn(`${label} ${fallbackIdentity}`, "Demo ID entered as text");
+  });
+  get("confirm-slot").addEventListener("click", () => operate((run) => sendTurn(run, { confirmSlot: true })));
   get("correct").addEventListener("click", () => {
     get("verification").hidden = true;
     get("demo-account").hidden = false;
     get("code").value = "";
-    status(`Say the full account number again, or type a demo number such as ${sampleAccount}.`);
+    status(`Say the full number again, or type a demo ID such as ${fallbackIdentity}.`);
     get("message").focus();
   });
   get("replay-voice").addEventListener("click", () => {

@@ -18,7 +18,13 @@ Import this repository and deploy `main`. Use **Other** if Vercel asks for a fra
 
 ### Banking agent demo
 
-Open **Banking agent** and choose the recognition provider, reply voice, and call language. Start with the balance sample and listen for the caller’s correction. If the recognizer drops digits, select **Enter demo account** to enter `0045889210` without another speech turn. Confirm the digits and enter demo code `2468` to run the balance lookup. The missing-payment scenario uses the existing office-noise recording in Sinhala and asks for the account in a separate turn. Branch hours works without verification. **Use sample text** runs the same agent and database with speech recognition skipped.
+Open **Banking agent** and select a recorded call, recording version, recognition provider, and reply voice. The three Sinhala recordings are available in original or clean, telephone, telephone with fan noise, and telephone with office noise versions. **Use reference transcript** sends the supplied transcript directly to the same agent so you can compare it with the speech-recognition run.
+
+- **Fast urban** checks the missing card payment using demo NIC `942561235V` or bank account `0045889210` and code `2468`.
+- **Southern** looks up an internet outage ticket after verifying account `0045889210` with code `2468`. The agent can offer a technician visit and confirm it in the demo session.
+- **Upcountry** checks whether the prescription was received and offers a slot based on the requested delivery deadline. Use demo NIC `196523401198` and code `8642`. Delivery confirmation stays in the demo session.
+
+The generated caller samples cover balance, payment dispute status, and branch hours. Branch hours requires no identity verification.
 
 The demo holds two synthetic accounts and uses read-only lookups. Provider keys stay on the server. The optional `BANK_DEMO_SECRET` signs the expiring demo session if provided. Otherwise the server derives a separate signing key from its configured provider credentials. A deployment with no credentials can still run text and synthetic lookups within the same worker.
 

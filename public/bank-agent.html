@@ -4,13 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101e21">
-  <meta name="description" content="Try a Sinhala and Tamil banking voice agent with a synthetic customer database.">
+  <meta name="description" content="Run recorded Sinhala calls through a customer service voice agent with synthetic banking, internet and clinic records.">
   <title>Banking agent · Sinhala voice benchmark</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="bank-agent.css">
   <script src="live-wire.js" defer></script>
   <script src="live-azure.js" defer></script>
   <script src="bank-audio.js" defer></script>
+  <script src="assets/references.js" defer></script>
+  <script src="recorded-scenarios.js" defer></script>
   <script src="bank-agent.js" defer></script>
 </head>
 <body>
@@ -30,19 +32,26 @@
   <main class="wrap bank-page">
     <section class="bank-intro">
       <div>
-        <h2>Banking voice agent</h2>
-        <p>Use a demo call to see what the recognizer heard, what the agent understood, which account it verified, and how it answered.</p>
+        <h2>Customer service voice agent</h2>
+        <p>Play a recorded call through speech recognition, check what the agent understood, and follow the conversation through to its reply.</p>
       </div>
-      <p class="bank-safety">Synthetic accounts and balances. Use only the demo codes below. No access to real accounts or transactions.</p>
+      <p class="bank-safety">This demo uses synthetic records. Use the supplied demo IDs and codes below.</p>
     </section>
     <section class="bank-controls console" aria-label="Demo setup">
       <div class="bank-selects">
         <div class="clip-select"><label for="bank-scenario">Scenario</label><select id="bank-scenario">
-          <option value="balance">Balance · pauses and corrected digits</option>
-          <option value="dispute">Missing payment · Sinhala–English code-switch</option>
-          <option value="hours">Branch hours · general question</option>
+          <optgroup label="Recorded calls">
+            <option value="urban_fast">Fast urban · missing card payment</option>
+            <option value="southern_accent">Southern · internet outage</option>
+            <option value="upcountry_accent">Upcountry · prescription delivery</option>
+          </optgroup>
+          <optgroup label="Generated caller samples">
+            <option value="balance">Balance · pauses and corrected digits</option>
+            <option value="dispute">Missing payment · short sample</option>
+            <option value="hours">Branch hours · general question</option>
+          </optgroup>
         </select></div>
-        <div class="clip-select"><label for="bank-language">Call language</label><select id="bank-language">
+        <div class="clip-select"><label for="bank-language">Reply language</label><select id="bank-language">
           <option value="si">Sinhala</option><option value="ta">Tamil</option><option value="en">English</option>
         </select></div>
         <div class="clip-select"><label for="bank-stt">Recognition (STT)</label><select id="bank-stt">
@@ -52,6 +61,9 @@
           <option value="azure">Azure Neural</option><option value="gemini">Gemini Flash-Lite TTS</option>
           <option value="browser">Device voice</option><option value="none">Text only</option>
         </select></div>
+      </div>
+      <div class="clip-select bank-recording-controls" id="bank-recording-controls" hidden>
+        <label for="bank-recording">Recording version</label><select id="bank-recording"></select>
       </div>
       <p class="player-status" id="bank-availability">Checking configured speech providers…</p>
     </section>
@@ -69,7 +81,7 @@
         </div>
         <ol id="bank-log" class="bank-log" aria-live="polite" aria-label="Caller and agent conversation"></ol>
         <div id="bank-verification" class="bank-verification" hidden>
-          <h3>Confirm the account</h3>
+          <h3 id="bank-confirm-title">Confirm the account</h3>
           <p>Heard <strong id="bank-confirmation"></strong>. Check every digit before lookup.</p>
           <form id="bank-verify-form" class="bank-actions">
             <label for="bank-code">Demo code</label>
@@ -78,8 +90,13 @@
             <button id="bank-correct" type="button" class="bank-button bank-secondary">Correct the number</button>
           </form>
         </div>
+        <div id="bank-slot" class="bank-verification" hidden>
+          <h3>Offered demo slot</h3>
+          <p id="bank-slot-label"></p>
+          <button id="bank-confirm-slot" type="button" class="bank-button bank-primary">Confirm demo slot</button>
+        </div>
         <form id="bank-message-form" class="bank-message">
-          <label for="bank-message">Type a demo question or account number</label>
+          <label for="bank-message">Type a demo question, account number, or NIC</label>
           <div class="bank-actions">
             <input id="bank-message" maxlength="650" autocomplete="off" placeholder="What’s my balance?">
             <button type="submit" id="bank-send" class="bank-button bank-secondary">Send text</button>
@@ -101,8 +118,8 @@
           <div><dt>4. Reply and voice output</dt><dd id="bank-tts-trace">Waiting for an agent reply.</dd></div>
         </dl>
         <details class="bank-accounts" open>
-          <summary>Demo accounts</summary>
-          <p><code>0045889210</code> · demo code <code>2468</code><br><code>0073114206</code> · demo code <code>1357</code></p>
+          <summary>Demo IDs and codes</summary>
+          <p>Bank / internet account <code>0045889210</code> · code <code>2468</code><br>Bank dispute NIC <code>942561235V</code> · code <code>2468</code><br>Clinic NIC <code>196523401198</code> · code <code>8642</code><br>Second bank account <code>0073114206</code> · code <code>1357</code></p>
         </details>
       </aside>
     </div>
