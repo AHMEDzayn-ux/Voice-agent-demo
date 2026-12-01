@@ -122,6 +122,23 @@ test("account extraction preserves zeros and requires a full correction in Sinha
   assert.equal(readAccount("0045889210", true), "0045889210");
 });
 
+test("the exact Sinhala account reply with ඔව් and mixed digits completes the readback", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => ({ ok: false, status: 429 }));
+  const turn = async (transcript, session) =>
+    (await call(bankAgent, { transcript, session, language: "si" })).body;
+  const initial = await turn("මගේ account balance එක බලන්න පුළුවන්ද?");
+  assert.equal(initial.tool.status, "Waiting for confirmation");
+  const reply = "ඔව් බින්දුවයි බින්දුවයි හතරයි පහයි අටයි අටයි නමයයි දෙකයි එකයි 0.";
+  assert.equal(readAccount(reply, true), "0045889210");
+  const readback = await turn(reply, initial.session);
+  assert.equal(readback.confirmation, "0045889210");
+  assert.equal(readback.planner, "Spoken account number");
+  assert.match(readback.reply, /0 0 4 5 8 8 9 2 1 0/);
+  assert.doesNotMatch(readback.reply, /67,425/);
+  const balance = await turn("ඔව්, ඒක හරි.", readback.session);
+  assert.match(balance.reply, /67,425/);
+});
+
 test("the live and agent pickers use the same twelve recorded fixtures", () => {
   const { groups, recordings } = references.window.RecordedScenarios;
   const page = readFileSync(publicFile("bank-agent.html"), "utf8");

@@ -1,7 +1,7 @@
 "use strict";
 
 const { createHmac, randomBytes, timingSafeEqual } = require("node:crypto");
-const { actions, lines, classifyRules, route, readbackAnswer, spokenSlotConfirmation } = require("../lib/bank-demo.js");
+const { actions, lines, classifyRules, route, isDictatedAccountReply, readbackAnswer, spokenSlotConfirmation } = require("../lib/bank-demo.js");
 
 const localSecret = randomBytes(32);
 const signingKey = () => createHmac("sha256", process.env.BANK_DEMO_SECRET || process.env.GOOGLE_API_KEY ||
@@ -96,7 +96,10 @@ module.exports = async function bankAgent(request, response) {
     return response.status(200).json({ ...result, session: issue(next),
       planner: book ? "Slot confirmation" : "Number readback", agentMs: Math.round(performance.now() - start) });
   }
-  const { intent, planner } = await plan(transcript, AbortSignal.timeout(4000));
+  const accountReply = state.pending && state.pending !== "prescription" && isDictatedAccountReply(transcript);
+  const { intent, planner } = accountReply
+    ? { intent: state.pending, planner: "Spoken account number" }
+    : await plan(transcript, AbortSignal.timeout(4000));
   const { state: next, ...result } = route({ text: transcript, intent, state, language });
   return response.status(200).json({ ...result, session: issue(next), planner, agentMs: Math.round(performance.now() - start) });
 };
