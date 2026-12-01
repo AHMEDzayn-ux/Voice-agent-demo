@@ -255,7 +255,8 @@ test("the dialogue model uses previous context to choose a different move for th
     if (body.generationConfig.responseJsonSchema) {
       context.push(input);
       let move;
-      if (input.candidate) move = { action: "confirm_number", reply: "I heard [NUMBER]. Does that sound right?" };
+      if (input.candidate) move = { action: "confirm_number", reply: "Is the number right?" };
+      else if (input.missingLeadingDigits && !input.previousCaller) move = { action: "ask_missing_prefix", reply: "What is the beginning?" };
       else if (input.previousMove === "offer_alternative") move = { action: "wait", reply: "Take your time. I’m here when you have it." };
       else if (input.previousMove === "clarify") move = { action: "offer_alternative", reply: "Would your account number be easier to find?" };
       else move = { action: "clarify", reply: "Could you give me the number on your identity card?" };
@@ -271,6 +272,7 @@ test("the dialogue model uses previous context to choose a different move for th
   assert.deepEqual([first, repeat, wait].map((r) => r.dialogue.action), ["clarify", "offer_alternative", "wait"]);
   assert.equal(context[1].previousReply, first.reply);
   assert.equal(context[2].previousReply, repeat.reply);
+  assert.equal(context[2].previousCaller, "Hmm.");
   assert.equal(context[1].transcript, context[2].transcript);
   assert.equal(wait.verified, undefined);
   const proposed = await turn("942561235V", wait.session);
@@ -278,6 +280,10 @@ test("the dialogue model uses previous context to choose a different move for th
   assert.match(proposed.reply, /9 4 2 5 6 1 2 3 5 V/);
   assert.equal(proposed.tool.status, "Waiting for confirmation");
   assert.match((await turn("Yes.", proposed.session)).tool.result, /DEMO-1042/);
+  const partial = await turn("I have a card payment dispute. My NIC ends in 1235V.");
+  assert.equal(partial.dialogue.action, "ask_missing_prefix");
+  assert.match(partial.reply, /first 5 digits/);
+  assert.equal(partial.confirmation, undefined);
 });
 
 test("the live and agent pickers use the same twelve recorded fixtures", () => {

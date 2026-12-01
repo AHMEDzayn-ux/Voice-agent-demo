@@ -8,7 +8,7 @@
   const names = { azure: "Azure Speech", gemini: "Gemini Live", deepgram: "Nova-3" };
   const intentNames = { balance: "Balance inquiry", dispute: "Missing card payment", hours: "Branch hours", lost_card: "Lost card",
     technician: "Internet outage / technician visit", prescription: "Prescription status / delivery", help: "Help / clarification" };
-  const dialogueNames = { clarify: "Ask for clarification", offer_alternative: "Offer another way", wait: "Wait for the caller",
+  const dialogueNames = { clarify: "Ask for clarification", ask_missing_prefix: "Ask for the missing digits", offer_alternative: "Offer another way", wait: "Wait for the caller",
     confirm_number: "Confirm number", repeat_readback: "Repeat readback" };
   const tools = { get_balance: "Balance lookup", get_dispute_status: "Dispute lookup", get_branch_hours: "Branch-hours lookup",
     verify_demo_customer: "Number confirmation", get_outage_ticket: "Outage ticket lookup",
