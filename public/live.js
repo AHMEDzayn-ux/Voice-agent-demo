@@ -18,6 +18,9 @@
   const sampleRate = 16000;
   const groqChunkBytes = 4 * sampleRate * 2;
   const cleanupContextLimit = 480;
+  const intentPreviewInterval = 8000;
+  const maxIntentPreviews = 3;
+  const { expected: expectedIntents, labels: intentLabels } = window.IntentLabels;
   const recordingSelect = get("live-recording");
   const referenceInput = get("live-reference");
   const reviewPanel = get("live-review");
@@ -89,6 +92,7 @@
     selectedReference = key;
     referenceInput.value = references.get(key) || "";
     renderReview();
+    renderIntent();
   }
 
   const states = {};
@@ -318,6 +322,93 @@
     renderNumberReview(run, provider, parts, complete);
   }
 
+  function renderIntent() {
+    const selected = recordingSelect.value;
+    const run = current || (lastRun?.recordingId === selected ? lastRun : null);
+    const expected = run ? run.intent.expected : expectedIntents[selected.split("/")[0]];
+    const details = get("live-intent-results");
+    const rows = get("live-intent-rows");
+    details.hidden = !expected || !run;
+    get("live-intent-reference").textContent = expected ? `Expected intent: ${intentLabels[expected]}` : "";
+    const note = get("live-intent-note");
+    const message = !expected ? "Intent matching is available for the four labeled demo recordings and their audio variants."
+      : !run ? "Play the recording to compare live predictions with the label from its exact transcript."
+        : run === current ? "Predictions use the raw streaming transcript and can change during playback."
+          : !run.playback?.ended ? "Playback did not finish. No intent score was recorded."
+            : "Final scores use each provider’s finalized raw transcript and the recording’s reference label.";
+    if (note.textContent !== message) note.textContent = message;
+    rows.replaceChildren();
+    if (details.hidden) return;
+
+    let matched = 0;
+    let scored = 0;
+    for (const provider of Object.keys(providers)) {
+      if (!(run.requestedProviders || pinnedFeeds).includes(provider)) continue;
+      const result = run.intent.results[provider];
+      const row = make("tr");
+      const name = make("th", providers[provider].model);
+      name.scope = "row";
+      let verdict = "Waiting for speech";
+      if (result?.final && result.intent) {
+        scored++;
+        if (result.intent === expected) matched++;
+        verdict = result.intent === expected ? "Match" : result.intent === "unclear" ? "Abstained" : "Mismatch";
+      } else if (run !== current && !run.playback?.ended) verdict = "Unscored";
+      else if (run.failed.has(provider)) verdict = states[provider].status.textContent;
+      else if (result?.pending) verdict = result.final ? "Scoring final transcript…" : "Checking live speech…";
+      else if (result?.error) verdict = result.error;
+      else if (result?.intent) {
+        verdict = result.intent === expected ? "Provisional match" : result.intent === "unclear" ? "Provisional abstention" : "Provisional mismatch";
+      }
+      else if (run !== current || (run.visibleProviders && !run.visibleProviders.has(provider))) {
+        verdict = states[provider].status.textContent === "Complete" ? "No finalized text" : states[provider].status.textContent;
+      }
+      row.append(name, make("td", intentLabels[result?.intent] || "—"), make("td", verdict));
+      rows.append(row);
+    }
+    get("live-intent-summary").textContent = scored
+      ? `Provider intent predictions · ${matched}/${scored} scored providers matched`
+      : "Provider intent predictions";
+  }
+
+  async function classifyIntent(run, provider, final) {
+    const intent = run.intent;
+    if (!intent.expected || run.failed.has(provider) || lastRun !== run) return;
+    const { raw, interim } = provider === "openai" ? run.openaiTranscript.text() : core.observe(run.events[provider], Infinity);
+    const text = final ? raw : [raw, interim].filter(Boolean).join(" ");
+    const previous = intent.results[provider];
+    const now = performance.now();
+    const previews = previous?.previews || 0;
+    if (!text || (!final && (text.length < 24 || previous?.pending || previous?.text === text ||
+      previews >= maxIntentPreviews || now - (previous?.time ?? -Infinity) < intentPreviewInterval))) return;
+
+    previous?.controller.abort();
+    const controller = new AbortController();
+    const result = { text, final, controller, pending: true, previews: final ? previews : previews + 1, time: now };
+    if (!final) result.intent = previous?.intent;
+    intent.results[provider] = result;
+    renderIntent();
+    try {
+      const response = await fetch("/api/live-intent", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }), signal: AbortSignal.any([controller.signal, AbortSignal.timeout(6500)]),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.ok && Object.hasOwn(intentLabels, data.intent)) result.intent = data.intent;
+      else result.error = data.error || "Intent classifier unavailable";
+    } catch {
+      if (!controller.signal.aborted) result.error = "Intent classifier unavailable";
+    } finally {
+      result.pending = false;
+      if (!controller.signal.aborted && lastRun === run && intent.results[provider] === result) renderIntent();
+    }
+  }
+
+  function cancelIntent(run) {
+    if (!run) return;
+    for (const result of Object.values(run.intent.results)) result.controller.abort();
+  }
+
   function render(run, provider) {
     const ui = states[provider];
     const observed = core.observe(run.events[provider], Infinity);
@@ -501,6 +592,7 @@
     const notice = get("live-provider-notices");
     notice.textContent = issues.join(" · ");
     notice.hidden = issues.length === 0;
+    renderIntent();
   }
 
   async function discover() {
@@ -569,6 +661,16 @@
     get("live-status").textContent = text;
     setBusy(false);
     renderReview();
+    cancelIntent(run);
+    run.intent.results = {};
+    if (run.playback?.ended && text !== "Test ended.") {
+      for (const provider of Object.keys(states)) {
+        if (run.visibleProviders?.has(provider) && states[provider].status.textContent === "Complete") {
+          void classifyIntent(run, provider, true);
+        }
+      }
+    }
+    renderIntent();
   }
 
   function receiveTranscripts(run, provider, events, message) {
@@ -588,6 +690,7 @@
     }
     queueCleanup(run, provider, events, message);
     render(run, provider);
+    if (!run.stopping && !run.playback?.ended) void classifyIntent(run, provider, false);
     if (reviewProvider.value === provider && events.some((event) => event[2])) renderReview();
   }
 
@@ -890,6 +993,7 @@
       return get("live-status").textContent = "Microphone access requires HTTPS or localhost.";
     }
     cancelCleanup(lastRun);
+    cancelIntent(lastRun);
     if (mode === "mic") references.delete("microphone");
     const run = {
       started: null, stopping: false, sockets: {}, ready: new Set(), failed: new Set(),
@@ -899,10 +1003,13 @@
       digitDictation: get("live-digits").checked,
       pipeline: Object.fromEntries(Object.keys(providers).map((provider) => [provider, { parts: new Map(), pending: [], interims: new Map() }])),
       cleanupRequests: new Map(),
+      recordingId: mode === "recording" ? selected : null,
+      intent: { expected: mode === "recording" && clip ? expectedIntents[clip.id.split("/")[0]] : null, results: {} },
       referenceKey: mode === "mic" ? "microphone" : recordingReferenceKey(),
       recordingLabel: mode === "mic" ? "Microphone recording" : file?.name || clip.label,
     };
     current = lastRun = run;
+    get("live-intent-results").open = Boolean(run.intent.expected);
     selectReference(run.referenceKey);
     get("live-clock").textContent = "0:00.0";
     get("live-progress").hidden = true;
@@ -1058,6 +1165,7 @@
   }
   window.addEventListener("pagehide", () => {
     cancelCleanup(lastRun);
+    cancelIntent(lastRun);
     if (current) finish(current, "Test ended.");
   });
   window.LiveBench = { discover, stop };

@@ -10,6 +10,7 @@
   <script src="assets/demo-data.js" defer></script>
   <script src="assets/references.js" defer></script>
   <script src="assets/intent-benchmark.js" defer></script>
+  <script src="intent-labels.js" defer></script>
   <script src="demo-core.js" defer></script>
   <script src="live-wire.js" defer></script>
   <script src="live-azure.js" defer></script>
@@ -90,6 +91,20 @@
       </div>
       <p id="live-digits-help" class="live-provider-notices" hidden>Speak only the identifier, in digits or groups. LLM cleanup joins the groups as they arrive.</p>
       <p id="live-provider-notices" role="status" class="live-provider-notices" hidden></p>
+      <section id="live-intent" class="live-intent" aria-labelledby="live-intent-heading">
+        <h2 id="live-intent-heading">Live intent match</h2>
+        <p id="live-intent-reference"></p>
+        <p id="live-intent-note" class="section-note" role="status"></p>
+        <details id="live-intent-results" class="per-call" hidden>
+          <summary id="live-intent-summary">Provider intent predictions</summary>
+          <div class="table-scroll evidence-table" role="region" aria-label="Live intent predictions by provider" tabindex="0">
+            <table role="table">
+              <thead><tr><th scope="col">Transcription model</th><th scope="col">Predicted intent</th><th scope="col">Comparison</th></tr></thead>
+              <tbody id="live-intent-rows"></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
       <div id="live-feeds" class="live-feeds"></div>
       <details id="live-review" class="per-call live-reference">
         <summary>Transcript comparison and accuracy</summary>

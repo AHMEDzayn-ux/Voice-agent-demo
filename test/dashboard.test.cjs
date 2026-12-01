@@ -9,6 +9,7 @@ const core = require("../public/demo-core.js");
 const wire = require("../public/live-wire.js");
 const liveSession = require("../api/live-session.js");
 const liveCleanup = require("../api/live-cleanup.js");
+const liveIntent = require("../api/live-intent.js");
 const { readDictatedDigits } = require("../lib/dictated-digits.js");
 const groqTranscribe = require("../api/groq-transcribe.js");
 
@@ -62,7 +63,7 @@ function initDashboard(initialHash = "", runtime = {}) {
   };
   browser.window = browser;
   const sandbox = vm.createContext(browser);
-  for (const file of ["assets/demo-data.js", "assets/references.js", "assets/intent-benchmark.js", "demo-core.js", "live-wire.js", "live-azure.js", "app.js", "live.js"]) {
+  for (const file of ["assets/demo-data.js", "assets/references.js", "assets/intent-benchmark.js", "intent-labels.js", "demo-core.js", "live-wire.js", "live-azure.js", "app.js", "live.js"]) {
     vm.runInContext(load(file), sandbox, { filename: file });
   }
   return { nodes, data: browser.DEMO_DATA, browser };
@@ -573,6 +574,7 @@ test("recording automatically streams to configured providers and shares identic
   };
   const requested = [];
   const cleanupBodies = [];
+  const intentBodies = [];
   let releaseSecondCleanup;
   const audio = "assets/code-phone-fan.wav";
   const { nodes } = initDashboard("#live", {
@@ -589,6 +591,13 @@ test("recording automatically streams to configured providers and shares identic
         cleanupBodies.push(body);
         if (cleanupBodies.length === 2) await new Promise((resolve) => { releaseSecondCleanup = resolve; });
         return { ok: true, json: async () => { wallTime += 680; return { text: `${body.text}.`, model: "qwen/qwen3.8-27b", apiMs: 620 }; } };
+      }
+      if (url === "/api/live-intent") {
+        const body = JSON.parse(options.body);
+        assert.deepEqual(Object.keys(body), ["text"]);
+        intentBodies.push(body.text);
+        const intent = body.text.includes(short) ? "internet_uses" : "unclear";
+        return { ok: true, json: async () => ({ intent }) };
       }
       if (url === "/api/groq-transcribe") {
         assert.deepEqual(Buffer.from(JSON.parse(options.body).audio, "base64"), Buffer.concat(sent.deepgram));
@@ -673,6 +682,9 @@ test("recording automatically streams to configured providers and shares identic
   assert.deepEqual(cleanupBodies, [{ text: final, context: "" }]);
   assert.equal(requested.includes("/api/groq-transcribe"), false);
   await new Promise(setImmediate);
+  assert.match(nodes["live-intent-reference"].textContent, /Explain why they use the internet/);
+  assert.match(nodes["live-intent-rows"].children[0].textContent, /Nova-3.*Provisional abstention/);
+  assert.equal(nodes["live-intent-results"].open, true);
   const emitDeepgram = (transcript, isFinal, start = 1) => deepgramSocket.emit({
     type: "Results", start, is_final: isFinal, speech_final: isFinal, channel: { alternatives: [{ transcript }] },
   });
@@ -726,6 +738,10 @@ test("recording automatically streams to configured providers and shares identic
   assert.equal(cleanupBodies.length, 3);
   assert.equal(requested.filter((url) => url === "/api/groq-transcribe").length, 1);
   assert.match(nodes["live-status"].textContent, /complete/i);
+  assert.ok(intentBodies.includes(`${final} ${final} ${short}`));
+  const [intentRow] = nodes["live-intent-rows"].children;
+  assert.deepEqual(intentRow.children.map((cell) => cell.textContent), ["Nova-3", "Explain why they use the internet", "Match"]);
+  assert.match(nodes["live-intent-summary"].textContent, /1\/5 scored providers matched/);
   const deepgramAccuracy = readyRows[0].children[1].children[3];
   assert.equal(deepgramAccuracy.hidden, false);
   assert.equal(deepgramAccuracy.textContent, "WER 0.0% · CER 0.0%");
@@ -762,6 +778,36 @@ test("recording automatically streams to configured providers and shares identic
   nodes["live-stage"].callbacks.change();
   assert.equal(deepgramAccuracy.textContent, "WER 0.0% · CER 0.0%");
   for (const panel of nodes["live-feeds"].children) assert.equal(panel.children[1].children[0].children[0].textContent, `${final}.`);
+});
+
+test("intent endpoint keeps the expected label out of the model input and rejects unknown labels", async (t) => {
+  const key = process.env.GROQ_API_KEY;
+  process.env.GROQ_API_KEY = "example-intent-key";
+  t.after(() => {
+    if (key === undefined) delete process.env.GROQ_API_KEY;
+    else process.env.GROQ_API_KEY = key;
+  });
+  const transcript = "I paid online but the merchant never received my card payment.";
+  let output = "payment_dispute";
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(url, "https://api.groq.com/openai/v1/chat/completions");
+    const { messages } = JSON.parse(options.body);
+    assert.match(messages[0].content, /payment_dispute/);
+    assert.match(messages[0].content, /internet_uses/);
+    assert.deepEqual(JSON.parse(messages[1].content), { transcript });
+    return { ok: true, json: async () => ({ choices: [{ finish_reason: "stop", message: { content: output } }] }) };
+  });
+  const request = { method: "POST", body: { text: transcript, expected: "internet_uses" } };
+  const response = {
+    setHeader() {}, status(code) { this.code = code; return this; }, json(body) { this.body = body; },
+  };
+  await liveIntent(request, response);
+  assert.equal(response.code, 200);
+  assert.equal(response.body.intent, "payment_dispute");
+  output = "new_label";
+  await liveIntent(request, response);
+  assert.equal(response.code, 502);
+  assert.equal(response.body.intent, undefined);
 });
 
 test("cleanup preserves numbers, dialect and email while allowing supported formatting", async (t) => {

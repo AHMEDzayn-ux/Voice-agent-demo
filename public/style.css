@@ -84,6 +84,15 @@ h1 { margin: 0; font-size: clamp(1.13rem, 2.25vw, 1.45rem); line-height: 1.14; l
 .live-view-tools label { display: inline-flex; min-height: 32px; align-items: center; gap: 4px; }
 .live-view-tools select { margin-left: 3px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: #fbfcf5; }
 .live-provider-notices { margin: 0 0 7px; color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+.live-intent { margin-bottom: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fbfcf5; }
+.live-intent h2 { margin: 0 0 4px; font-size: 1rem; }
+.live-intent p { margin: 4px 0 0; }
+.live-intent #live-intent-reference:empty { display: none; }
+.live-intent .per-call { border-bottom: 0; padding-bottom: 0; }
+.live-intent .evidence-table { margin-top: 0; }
+.live-intent td { text-align: left; }
+.pilot-live a { color: var(--green); }
+.pilot-live { margin-bottom: 14px; }
 .live-feeds { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
 .live-feeds .live-provider { grid-template: auto / minmax(7.8rem, .72fr) minmax(0, 2.4fr) minmax(14.2rem, 1.05fr); align-items: start; gap: 12px; padding: 10px 12px; }
 .live-feeds .live-provider > header { display: grid; align-content: start; gap: 5px; min-height: 0; }
