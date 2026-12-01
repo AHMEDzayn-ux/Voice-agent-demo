@@ -853,6 +853,9 @@ test("spoken NIC resolution applies a full restatement or a suffix correction wi
   assert.equal(resolveSpokenNic("මගේ එන් අයි සී 94 යි 25 යි 60 එකයි 200 තිස් හතරයි වී. ආ නෑ සොරි අන්තිමට 12 35 වී එන්න ඕනෙ."), "942561235V");
   assert.equal(resolveSpokenNic("NIC number එක 94256... ආ නෑ, අන්තිමට 1235V."), null);
   assert.equal(spokenNicSuffix("NIC number එක 94256... ආ නෑ, අන්තිමට 12 35 වී."), "1235V");
+  const partialLegacyNic = "මගේ nic නම්බ් එක ඉන්න පොඩ්ඩක් 94 25යි 61යි 24යි v අ නෑ නෑ සොරි අන්තිමට 12 35යි තියෙන්න ඕනේ";
+  assert.equal(spokenNicSuffix(partialLegacyNic), "1235V");
+  assert.equal(resolveSpokenNic(partialLegacyNic, "942561241235"), null);
   assert.equal(resolveSpokenNic("NIC number එක 942561234V... ආ නෑ, අන්තිමට...", "942561234V"), null);
   assert.equal(resolveSpokenNic("NIC number එක 942561234V. Email එක අලුත්."), "942561234V");
 });
