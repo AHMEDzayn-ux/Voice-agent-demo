@@ -213,6 +213,39 @@ test("pending NIC collection uses unlabeled dictation, corrections and missing-p
   assert.equal((await turn("Phone number 196523401198.", clinic.session, "en")).confirmation, undefined);
 });
 
+test("Sinhala grouped NICs resolve from recording and following turns, with distinct recovery prompts", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => ({ ok: false, status: 429 }));
+  const turn = async (transcript, session) =>
+    (await call(bankAgent, { transcript, session, language: "si" })).body;
+  const recording = "හැමෝම මට මගේ ක්රෙඩිට් කාඩ් එකේ ට්රාන්ස් ඇක්ෂන් එකක් ගැන පොඩ්ඩක් දැනගන්න ඕනෙ. ඊයේ හවස හතරයි 45 ට විතර මම ඔන්ලයින් පේමන්ට් එකක් කළා. රුපියල් 28,000 පන්සිය පනහක්. ඒක මගේ ෆෝන් එකෙන් ඩී ඩක් වෙලා තියෙනවා. හැබැයි මර්චන්ට් එකට ගිහින් නැහැ කියලා ඇප් එකේ පෙන්නන්නේ. මගේ එන් අයි සී නම් 2 ක් ඉන්න පොඩ්ඩක් 94 යි 25 යි 60 එකයි 200 තිස් හතරයි වී. ආ නෑ සොරි අන්තිමට එක් දොළහයි තිස් පහයි වෙන්ඩ ඕනෙ. මගේ ඊමේල් 1 නිමල් ජයසූරිය අසූ අටයි ඇත් ජීමේල් ඩොට් කොම් එකට චෙක් කරල කියන්නකො මොකද වෙලා තියෙන්නේ කියලා. මම අදම 1 සෙට් කරගන්න ඕනේ මට.";
+  const first = await turn(recording);
+  assert.equal(first.confirmation, "942561235V");
+  assert.equal(first.fields.nicEnding, "1235");
+  assert.equal(first.fields.amount, "28550");
+  assert.match((await turn("හරි.", first.session)).tool.result, /DEMO-1042.*28,550/);
+
+  const initial = await turn("Could you check my card payment dispute?");
+  const partial = await turn("අන්තිමට තිස් පහයි.", initial.session);
+  assert.equal(partial.confirmation, undefined);
+  const unsure = "හ්ම් අයිඩී කායික යන්නද වුණි.";
+  const alternate = await turn(unsure, partial.session);
+  assert.match(alternate.reply, /ගිණුම් අංකය/);
+  assert.notEqual(alternate.reply, partial.reply);
+  const typedOption = await turn(unsure, alternate.session);
+  assert.match(typedOption.reply, /ටයිප්/);
+  assert.notEqual(typedOption.reply, alternate.reply);
+  const paused = await turn(unsure, typedOption.session);
+  assert.match(paused.reply, /ලෑස්ති/);
+  const restated = await turn("අනූ හතරයි විසිපහයි 60 එකයි 235 යි වි.", paused.session);
+  assert.equal(restated.confirmation, "942561235V");
+  assert.doesNotMatch(restated.reply, /DEMO-1042/);
+  assert.match((await turn("හරි.", restated.session)).tool.result, /DEMO-1042/);
+
+  const separate = await turn("අසූදෙකයි තිස්හතයි දහතුනයි පනස්නවයයි එකයි වී.", initial.session);
+  assert.equal(separate.confirmation, "823713591V");
+  assert.equal((await turn("හරි.", separate.session)).tool.status, "Number not found");
+});
+
 test("the live and agent pickers use the same twelve recorded fixtures", () => {
   const { groups, recordings } = references.window.RecordedScenarios;
   const page = readFileSync(publicFile("bank-agent.html"), "utf8");
