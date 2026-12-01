@@ -1,7 +1,7 @@
 "use strict";
 
 const { createHmac, randomBytes, timingSafeEqual } = require("node:crypto");
-const { actions, lines, classifyRules, route, dictatedAccountReply, correctedAccountEnding, readbackAnswer, spokenSlotConfirmation } = require("../lib/bank-demo.js");
+const { actions, lines, classifyRules, route, dictatedAccountReply, correctedAccountEnding, pendingNicReply, readbackAnswer, spokenSlotConfirmation } = require("../lib/bank-demo.js");
 
 const localSecret = randomBytes(32);
 const signingKey = () => createHmac("sha256", process.env.BANK_DEMO_SECRET || process.env.GOOGLE_API_KEY ||
@@ -63,7 +63,7 @@ async function plan(text, state, signal) {
         const intent = output?.trim();
         if (intent === "help") {
           const fallback = classifyRules(text);
-          if (["technician", "prescription"].includes(fallback)) return { intent: fallback, planner: "Transcript rule" };
+          if (["technician", "prescription", "dispute"].includes(fallback)) return { intent: fallback, planner: "Transcript rule" };
         }
         if (actions.includes(intent)) return { intent, planner: model };
       }
@@ -100,9 +100,10 @@ module.exports = async function bankAgent(request, response) {
   }
   const accountReply = state.pending && state.pending !== "prescription" && dictatedAccountReply(transcript);
   const ending = state.pending && state.identityKind === "account" ? correctedAccountEnding(transcript, state.account) : null;
-  const { intent, planner } = accountReply || ending
-    ? { intent: state.pending, planner: ending ? "Spoken account correction" : "Spoken account number" }
+  const nicReply = accountReply || ending ? null : pendingNicReply(transcript, state);
+  const { intent, planner } = accountReply || ending || nicReply
+    ? { intent: state.pending, planner: nicReply ? "NIC in call context" : ending ? "Spoken account correction" : "Spoken account number" }
     : await plan(transcript, state, AbortSignal.timeout(4000));
-  const { state: next, ...result } = route({ text: transcript, intent, state, language, ending });
+  const { state: next, ...result } = route({ text: transcript, intent, state, language, ending, nicReply });
   return response.status(200).json({ ...result, session: issue(next), planner, agentMs: Math.round(performance.now() - start) });
 };

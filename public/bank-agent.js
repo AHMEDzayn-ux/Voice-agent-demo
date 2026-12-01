@@ -100,7 +100,7 @@
       ? `${intentNames[result.intent]} · ${result.planner} · ${time(result.agentMs)}`
       : `${result.planner} · ${time(result.agentMs)}`;
     if (result.fields) {
-      const { account, amount, nic, possibleNic, visitTime, deadline, phone } = result.fields;
+      const { account, amount, nic, nicEnding, nicReassembled, possibleNic, visitTime, deadline, phone } = result.fields;
       const verifiedAccount = result.verifiedKind === "account" ? result.verified : null;
       const verifiedNic = result.verifiedKind?.endsWith("_nic") ? result.verified : null;
       const identity = nic || verifiedNic ? `NIC ${nic || verifiedNic}` : account || verifiedAccount ? `Account ${account || verifiedAccount}` : "";
@@ -109,6 +109,8 @@
           : result.intent === "dispute" ? "Account or NIC missing"
             : ["balance", "technician"].includes(result.intent) ? "Account missing" : ""),
         possibleNic ? `Possible NIC ${possibleNic} · confirm separately` : "",
+        nicReassembled ? "NIC assembled from spoken fragments" : "",
+        nicEnding ? `Heard ending ${nicEnding}` : "",
         result.intent === "dispute" ? (amount ? `Amount LKR ${amount}` : "Amount missing") : "",
         result.intent === "technician" ? (visitTime ? `Requested visit ${visitTime}` : "Requested time missing") : "",
         result.intent === "prescription" ? `Callback ${phone || "missing"} · ${deadline ? `Delivery before ${deadline}` : "Deadline missing"}` : "",

@@ -167,6 +167,50 @@ test("a Sinhala balance request keeps the account volunteered up front and accep
   assert.equal((await turn("My balance? 10045889210.")).confirmation, undefined);
 });
 
+test("pending NIC collection uses unlabeled dictation, corrections and missing-prefix answers", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => ({ ok: false, status: 429 }));
+  const turn = async (transcript, session, language = "si") =>
+    (await call(bankAgent, { transcript, session, language })).body;
+
+  const opening = await turn("ක්රෙඩිට් කාඩ් එකේ ට්රාන්ස්සිශන් 1 ගැන පොඩ්ඩක් දැන ගන්න ඕන.");
+  assert.equal(opening.intent, "dispute");
+  const exact = "ඒ 94 යි 25 යි 60 එකයි x 200 තිස් හතරයි වි අණ සොරෙක් අන්තිමට එන්න ඕනෙ එකයි දෙකයි තුනයි පහවී එන්න ඕනෙ.";
+  const proposed = await turn(exact, opening.session);
+  assert.equal(proposed.confirmation, "942561235V");
+  assert.equal(proposed.fields.nicEnding, "1235V");
+  assert.equal(proposed.fields.nicReassembled, true);
+  assert.equal(proposed.tool.status, "Waiting for confirmation");
+  assert.doesNotMatch(proposed.reply, /DEMO-1042/);
+  assert.match((await turn("හරි.", proposed.session)).reply, /DEMO-1042/);
+
+  const ending = await turn("අන්තිමට 1 2 3 5 වී.", opening.session);
+  assert.equal(ending.confirmation, undefined);
+  assert.match(ending.reply, /මුල් ඉලක්කම් 5/);
+  assert.doesNotMatch((await turn("ඔව්.", ending.session)).reply, /DEMO-1042/);
+  const supplied = await turn("නවය හතර දෙක පහ හය.", ending.session);
+  assert.equal(supplied.confirmation, "942561235V");
+  assert.match((await turn("ඔව්.", supplied.session)).reply, /DEMO-1042/);
+
+  const other = await turn("eight one two three four five six seven eight X", opening.session, "en");
+  assert.equal(other.confirmation, "812345678X");
+  const changed = await turn("Actually, it ends in 3 2 1 7 X.", other.session, "en");
+  assert.equal(changed.confirmation, "812343217X");
+  assert.equal((await turn("The last three digits are 4 7 X.", other.session, "en")).confirmation, undefined);
+  const absent = await turn("Yes.", changed.session, "en");
+  assert.equal(absent.tool.status, "Number not found");
+  const mismatch = await turn("812346 X, last digits 1235 V.", opening.session, "en");
+  assert.equal(mismatch.confirmation, undefined);
+  assert.match(mismatch.reply, /first 5 digits/);
+
+  const clinic = await turn("Could you check my prescription?", undefined, "en");
+  const clinicNumber = await turn("1 9 6 5 2 3 4 0 1 1 8 9", clinic.session, "en");
+  assert.equal(clinicNumber.confirmation, "196523401189");
+  const clinicCorrection = await turn("The last two digits are 9 8.", clinicNumber.session, "en");
+  assert.equal(clinicCorrection.confirmation, "196523401198");
+  assert.equal((await turn("Yes.", clinicCorrection.session, "en")).tool.name, "get_prescription_delivery");
+  assert.equal((await turn("Phone number 196523401198.", clinic.session, "en")).confirmation, undefined);
+});
+
 test("the live and agent pickers use the same twelve recorded fixtures", () => {
   const { groups, recordings } = references.window.RecordedScenarios;
   const page = readFileSync(publicFile("bank-agent.html"), "utf8");
