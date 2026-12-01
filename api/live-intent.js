@@ -1,7 +1,7 @@
 "use strict";
 
 const { labels, slots, normalizeSlot } = require("../public/intent-labels.js");
-const { resolveSpokenNic, spokenNicSuffix, validNic } = require("../lib/spoken-nic.js");
+const { resolveSpokenNic, spokenNicSuffix, inferLegacyNic, validNic } = require("../lib/spoken-nic.js");
 const { spokenSplitRupees, normalizePaymentTranscript, hasApproximateHour } = require("../lib/payment-transcript.js");
 
 const instruction = [
@@ -149,7 +149,13 @@ async function predict(provider, { groqKey, googleKey, prompt, transcript, maxTo
       throw Object.assign(new Error(), { publicMessage: "The classifier did not return valid fields." });
     }
     const payload = { intent, model };
-    if (includeFields) payload.fields = extractedFields(intent, parsed.fields, text);
+    if (includeFields) {
+      payload.fields = extractedFields(intent, parsed.fields, text);
+      if (intent === "payment_dispute" && payload.fields.nic === null) {
+        const candidate = inferLegacyNic(text, true);
+        if (candidate) payload.nicCandidate = candidate;
+      }
+    }
     if (includeCleanup) {
       const cleaned = checkedTranscript(text, parsed.cleanedTranscript);
       payload.cleanedTranscript = cleaned && intent === "payment_dispute" ? normalizePaymentTranscript(cleaned) : cleaned;

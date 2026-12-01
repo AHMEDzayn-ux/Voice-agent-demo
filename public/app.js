@@ -269,7 +269,8 @@ function showResults() {
 }
 
 function setupViews() {
-  const views = ["live", "cleanup", "benchmark", "costs", "deployment"];
+  const tabs = ["live", "benchmark", "costs", "deployment"];
+  const views = [...tabs, "cleanup"];
   const fromHash = () => {
     const name = window.location.hash.slice(1);
     if (name === "method" || name === "decision") return "benchmark";
@@ -292,28 +293,29 @@ function setupViews() {
       const selected = view === name;
       el(view).hidden = !selected;
       const tab = el(`tab-${view}`);
+      if (!tab) continue;
       tab.setAttribute("aria-selected", String(selected));
-      tab.tabIndex = selected ? 0 : -1;
+      tab.tabIndex = selected || (name === "cleanup" && view === tabs[0]) ? 0 : -1;
     }
     if (name === "live") window.LiveBench?.discover();
     if (updateHash && window.location.hash !== `#${name}`) {
       window.history.replaceState(null, "", `#${name}`);
     }
   }
-  for (const [index, view] of views.entries()) {
+  for (const [index, view] of tabs.entries()) {
     const tab = el(`tab-${view}`);
     tab.addEventListener("click", () => activate(view, true));
     tab.addEventListener("keydown", (event) => {
       const next = {
-        ArrowLeft: (index + views.length - 1) % views.length,
-        ArrowRight: (index + 1) % views.length,
+        ArrowLeft: (index + tabs.length - 1) % tabs.length,
+        ArrowRight: (index + 1) % tabs.length,
         Home: 0,
-        End: views.length - 1,
+        End: tabs.length - 1,
       }[event.key];
       if (next === undefined) return;
       event.preventDefault();
-      activate(views[next], true);
-      el(`tab-${views[next]}`).focus();
+      activate(tabs[next], true);
+      el(`tab-${tabs[next]}`).focus();
     });
   }
   window.addEventListener("hashchange", () => activate(fromHash()));

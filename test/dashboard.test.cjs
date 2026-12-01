@@ -10,7 +10,7 @@ const wire = require("../public/live-wire.js");
 const liveSession = require("../api/live-session.js");
 const liveCleanup = require("../api/live-cleanup.js");
 const liveIntent = require("../api/live-intent.js");
-const { resolveSpokenNic, spokenNicSuffix } = require("../lib/spoken-nic.js");
+const { resolveSpokenNic, spokenNicSuffix, inferLegacyNic } = require("../lib/spoken-nic.js");
 const { spokenSplitRupees, normalizePaymentTranscript, hasApproximateHour } = require("../lib/payment-transcript.js");
 const { readDictatedDigits } = require("../lib/dictated-digits.js");
 const groqTranscribe = require("../api/groq-transcribe.js");
@@ -125,17 +125,19 @@ test("digit dictation groups Sinhala cardinals and repetitions across finalized 
 test("comparison tabs are exclusive, keyboard-accessible, and preserve playback", async () => {
   const { nodes, browser } = initDashboard();
   assert.equal(nodes["tab-replay"], undefined);
+  assert.equal(nodes["tab-cleanup"], undefined);
   assert.equal(nodes.live.hidden, false);
   assert.equal(nodes.cleanup.hidden, true);
   assert.equal(nodes.benchmark.hidden, true);
-  nodes["tab-cleanup"].callbacks.click();
+  browser.location.hash = "#cleanup";
+  browser.listeners.hashchange();
   assert.equal(nodes.cleanup.hidden, false);
   assert.equal(nodes["replay-console"].hidden, false);
   await nodes.play.callbacks.click();
   assert.equal(nodes.audio.paused, false);
   assert.equal(browser.location.hash, "#cleanup");
   let prevented = false;
-  nodes["tab-cleanup"].callbacks.keydown({ key: "ArrowRight", preventDefault() { prevented = true; } });
+  nodes["tab-live"].callbacks.keydown({ key: "ArrowRight", preventDefault() { prevented = true; } });
   assert.ok(prevented);
   assert.equal(nodes.benchmark.hidden, false);
   assert.equal(nodes.cleanup.hidden, true);
@@ -143,7 +145,7 @@ test("comparison tabs are exclusive, keyboard-accessible, and preserve playback"
   assert.equal(nodes.audio.paused, true);
   assert.equal(nodes["tab-benchmark"].focused, true);
   assert.equal(nodes["tab-benchmark"].tabIndex, 0);
-  assert.equal(nodes["tab-cleanup"].tabIndex, -1);
+  assert.equal(nodes["tab-live"].tabIndex, -1);
   browser.location.hash = "#replay";
   browser.listeners.hashchange();
   assert.equal(nodes.replay.open, true);
@@ -319,8 +321,8 @@ test("live view shows the OpenAI placeholder without a key and can select a loca
   assert.equal(recordings.value, "local-file");
   assert.equal(recordings.children[1].children[0].textContent, "sample.mp3");
   assert.match(nodes["live-status"].textContent, /ready/);
-  nodes["tab-cleanup"].callbacks.click();
-  assert.equal(nodes["replay-console"].hidden, false);
+  nodes["tab-benchmark"].callbacks.click();
+  assert.equal(nodes["replay-console"].hidden, true);
 });
 
 test("live wire sends identical PCM and ignores empty transcript results", () => {
@@ -338,8 +340,8 @@ test("live wire sends identical PCM and ignores empty transcript results", () =>
 });
 
 test("an OpenAI credit error keeps the OpenAI row visible while other providers stream", async () => {
-  const raw = "The caller explains when they use public hospitals.";
-  const cleaned = "The caller explains when they use a public hospital.";
+  const raw = "Card payment debited but not received. NIC 94 25 61 24 V, sorry, ending 12 35 V.";
+  const cleaned = "The card payment was debited but did not reach the merchant. NIC 94 25 61 24 V, sorry, ending 1235V.";
   const intentRequests = [];
   let player;
   class Socket extends EventTarget {
@@ -382,7 +384,8 @@ test("an OpenAI credit error keeps the OpenAI row visible while other providers 
           return { ok: false, json: async () => ({ error: "Test: model busy" }) };
         }
         return { ok: true, json: async () => ({
-          intent: "public_healthcare_preferences", fields: { avoids_minor: true },
+          intent: "payment_dispute", fields: { nic: null, nic_suffix: "1235V" },
+          nicCandidate: body.includeCleanup ? "942561235V" : undefined,
           cleanedTranscript: body.includeCleanup ? cleaned : undefined,
         }) };
       }
@@ -391,6 +394,8 @@ test("an OpenAI credit error keeps the OpenAI row visible while other providers 
     },
     setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
   });
+  nodes["live-recording"].value = "urban_fast/original";
+  nodes["live-recording"].callbacks.change();
   await nodes["live-stream"].callbacks.click();
   const visible = nodes["live-feeds"].children.filter((panel) => !panel.hidden);
   assert.deepEqual(visible.map((panel) => panel.className.split(" ").at(-1)), ["deepgram", "gemini", "openai"]);
@@ -418,6 +423,8 @@ test("an OpenAI credit error keeps the OpenAI row visible while other providers 
   assert.equal(button.hidden, true);
   assert.equal(nodes["live-review-cleanup-mode"].textContent, "Full-call cleanup");
   assert.equal(transcriptText(nodes["live-review-llm"]), cleaned);
+  assert.match(nodes["live-review-key-fields"].textContent, /Possible full NIC942561235V · confirm with caller/);
+  assert.match(nodes["live-intent-rows"].children[0].textContent, /1\/7 fields correct.*Final NIC · Missing/);
   assert.deepEqual(intentRequests.filter((entry) => entry.includeCleanup), [
     { text: raw, includeFields: true, includeCleanup: true },
     { text: raw, includeFields: true, includeCleanup: true },
@@ -850,7 +857,7 @@ test("intent endpoint keeps the expected label out of the model input and reject
     if (googleKey === undefined) delete process.env.GOOGLE_API_KEY;
     else process.env.GOOGLE_API_KEY = googleKey;
   });
-  const transcript = "I paid online but the merchant never received my card payment. NIC 111111234X, sorry, last part 1236X.";
+  let transcript = "I paid online but the merchant never received my card payment. NIC 111111234X, sorry, last part 1236X.";
   let output = "payment_dispute";
   let fallbackCount = 0;
   t.mock.method(globalThis, "fetch", async (url, options) => {
@@ -896,6 +903,16 @@ test("intent endpoint keeps the expected label out of the model input and reject
   assert.equal(response.body.fields.amount_lkr, "28550");
   assert.equal(response.body.fields.email, null);
   assert.equal(response.body.fields.other, undefined);
+  assert.equal(response.body.nicCandidate, undefined);
+
+  transcript = "My payment was debited but the merchant never received it. NIC 94 25 61 24 V, sorry, the ending is 12 35 V.";
+  request.body.text = transcript;
+  output = JSON.stringify({ intent: "payment_dispute", fields: { nic: "942561241235" }, cleanedTranscript: transcript });
+  await liveIntent(request, response);
+  assert.equal(response.code, 200);
+  assert.equal(response.body.fields.nic, null);
+  assert.equal(response.body.fields.nic_suffix, "1235V");
+  assert.equal(response.body.nicCandidate, "942561235V");
 });
 
 test("spoken NIC resolution applies a full restatement or a suffix correction without inventing missing digits", () => {
@@ -907,6 +924,10 @@ test("spoken NIC resolution applies a full restatement or a suffix correction wi
   const partialLegacyNic = "මගේ nic නම්බ් එක ඉන්න පොඩ්ඩක් 94 25යි 61යි 24යි v අ නෑ නෑ සොරි අන්තිමට 12 35යි තියෙන්න ඕනේ";
   assert.equal(spokenNicSuffix(partialLegacyNic), "1235V");
   assert.equal(resolveSpokenNic(partialLegacyNic, "942561241235"), null);
+  assert.equal(inferLegacyNic(partialLegacyNic), "942561235V");
+  assert.equal(inferLegacyNic("NIC 94256224V, sorry, the last part is 1235V."), null);
+  assert.equal(inferLegacyNic("NIC 9425612V, sorry, the last part is 1235V."), null);
+  assert.equal(inferLegacyNic("NIC 942561234V, sorry, the last part is 1235V."), null);
   assert.equal(resolveSpokenNic("NIC number එක 942561234V... ආ නෑ, අන්තිමට...", "942561234V"), null);
   assert.equal(resolveSpokenNic("NIC number එක 942561234V. Email එක අලුත්."), "942561234V");
 });
@@ -922,6 +943,7 @@ test("noisy Nova-3 output merges the split rupee amount and keeps the corrected 
   assert.equal(hasApproximateHour("ඊයේ හවස 4.45ට විතර"), false);
   assert.equal(spokenNicSuffix(text, true), "1235V");
   assert.equal(resolveSpokenNic(text, "942561241235", true), null);
+  assert.equal(inferLegacyNic(text, true), "942561235V");
   assert.equal(spokenNicSuffix("මගේ එස නම්බ් එක 94 25 61 24 අ නෑ සොරි අන්තිමට 12 35", true), null);
 });
 

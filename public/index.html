@@ -25,7 +25,6 @@
       <div class="masthead-nav">
         <div class="view-tabs" role="tablist" aria-label="Comparison views">
           <button type="button" id="tab-live" role="tab" aria-selected="true" aria-controls="live">Live test</button>
-          <button type="button" id="tab-cleanup" role="tab" aria-selected="false" aria-controls="cleanup" tabindex="-1">Cleanup</button>
           <button type="button" id="tab-benchmark" role="tab" aria-selected="false" aria-controls="benchmark" tabindex="-1">Benchmarks</button>
           <button type="button" id="tab-costs" role="tab" aria-selected="false" aria-controls="costs" tabindex="-1">Costs</button>
           <button type="button" id="tab-deployment" role="tab" aria-selected="false" aria-controls="deployment" tabindex="-1">Deployment</button>
@@ -148,7 +147,7 @@
       </details>
     </section>
 
-    <section id="cleanup" class="view" role="tabpanel" aria-labelledby="tab-cleanup" tabindex="0" hidden>
+    <section id="cleanup" class="view" aria-label="Recorded replay archive" tabindex="0" hidden>
       <div class="cleanup-toolbar">
         <div class="local-select"><label for="cleanup-provider">Transcription provider</label><select id="cleanup-provider"><option value="deepgram">Deepgram Nova-3</option><option value="gemini">Gemini 3.8 Live</option></select></div>
       </div>

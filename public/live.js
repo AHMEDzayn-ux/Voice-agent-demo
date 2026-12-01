@@ -353,7 +353,9 @@
     keyFields.replaceChildren();
     if (fields) {
       for (const key of keys) {
-        keyFields.append(make("dt", fieldName(key)), make("dd", fieldValue(key, fields[key])));
+        const candidate = key === "nic" && fields.nic == null ? result.nicCandidate : null;
+        keyFields.append(make("dt", candidate ? "Possible full NIC" : fieldName(key)),
+          make("dd", candidate ? `${candidate} · confirm with caller` : fieldValue(key, fields[key])));
       }
     }
     get("live-resolved").hidden = !fields || !Object.keys(fields).length;
@@ -492,6 +494,7 @@
       if (response.ok && Object.hasOwn(intentLabels, data.intent)) {
         result.intent = data.intent;
         if (final && data.fields && typeof data.fields === "object") result.fields = data.fields;
+        if (final && typeof data.nicCandidate === "string" && /^\d{9}[VX]$/.test(data.nicCandidate)) result.nicCandidate = data.nicCandidate;
         if (includeCleanup && typeof data.cleanedTranscript === "string") result.cleanedTranscript = data.cleanedTranscript;
       } else result.error = data.error || "Intent classifier unavailable";
     } catch {
