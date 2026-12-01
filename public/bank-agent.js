@@ -59,7 +59,9 @@
     get("sample-note").textContent = archived
       ? "Audio mode uses the existing telephone + office-noise payment recording. Text mode uses the short script above."
       : "Audio mode reads this synthetic caller turn, then streams it to the selected recognizer.";
-    for (const name of [...configurations, "sample-text-action", "send", "verify", "correct", "replay-voice"]) get(name).disabled = Boolean(active);
+    for (const name of [...configurations, "sample-text-action", "send", "verify", "correct", "replay-voice", "demo-account"]) {
+      get(name).disabled = Boolean(active);
+    }
     get("sample-audio").disabled = Boolean(active) || !canUseStt() || (!archived && !cloudVoiceForSample());
     get("mic").disabled = Boolean(active) || !canUseStt() || !navigator.mediaDevices?.getUserMedia;
     get("stop").disabled = !active?.finishMic;
@@ -152,6 +154,7 @@
     run.signal.throwIfAborted();
     session = result.session;
     get("verification").hidden = !result.confirmation;
+    get("demo-account").hidden = Boolean(result.confirmation || result.tool?.status !== "Waiting for verification");
     get("confirmation").textContent = result.confirmation ? [...result.confirmation].join(" ") : "";
     get("code").value = "";
     if (result.confirmation) get("code").focus();
@@ -280,6 +283,7 @@
     get("message").value = "";
     get("code").value = "";
     get("verification").hidden = true;
+    get("demo-account").hidden = true;
     get("stt-trace").textContent = "Waiting for a turn.";
     get("intent-trace").textContent = "Waiting for a transcript.";
     get("tool-trace").textContent = "No lookup requested.";
@@ -308,8 +312,10 @@
     const code = get("code").value.trim();
     if (/^\d{4}$/.test(code)) void operate((run) => sendTurn(run, { demoCode: code }));
   });
+  get("demo-account").addEventListener("click", () => textTurn(sampleAccount, "Demo account entered as text"));
   get("correct").addEventListener("click", () => {
     get("verification").hidden = true;
+    get("demo-account").hidden = false;
     get("code").value = "";
     status(`Say the full account number again, or type a demo number such as ${sampleAccount}.`);
     get("message").focus();

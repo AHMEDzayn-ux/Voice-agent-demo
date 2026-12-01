@@ -31,6 +31,7 @@ test("banking page exposes independent recognition and reply voice controls", ()
   assert.match(page, /id="bank-stt"[\s\S]*Gemini Live[\s\S]*Nova-3/);
   assert.match(page, /id="bank-tts"[\s\S]*Gemini Flash-Lite TTS[\s\S]*Device voice/);
   assert.match(page, /id="bank-verify-form"/);
+  assert.match(page, /id="bank-demo-account"/);
   assert.match(page, /bank-audio\.js[\s\S]*bank-agent\.js/);
 });
 
