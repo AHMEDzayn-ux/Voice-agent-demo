@@ -213,7 +213,7 @@ test("pending NIC collection uses unlabeled dictation, corrections and missing-p
   assert.equal((await turn("Phone number 196523401198.", clinic.session, "en")).confirmation, undefined);
 });
 
-test("Sinhala grouped NICs resolve from recording and following turns, with distinct recovery prompts", async (t) => {
+test("Sinhala grouped NICs resolve from recording and following turns during a model outage", async (t) => {
   t.mock.method(globalThis, "fetch", async () => ({ ok: false, status: 429 }));
   const turn = async (transcript, session) =>
     (await call(bankAgent, { transcript, session, language: "si" })).body;
@@ -228,15 +228,9 @@ test("Sinhala grouped NICs resolve from recording and following turns, with dist
   const partial = await turn("අන්තිමට තිස් පහයි.", initial.session);
   assert.equal(partial.confirmation, undefined);
   const unsure = "හ්ම් අයිඩී කායික යන්නද වුණි.";
-  const alternate = await turn(unsure, partial.session);
-  assert.match(alternate.reply, /ගිණුම් අංකය/);
-  assert.notEqual(alternate.reply, partial.reply);
-  const typedOption = await turn(unsure, alternate.session);
-  assert.match(typedOption.reply, /ටයිප්/);
-  assert.notEqual(typedOption.reply, alternate.reply);
-  const paused = await turn(unsure, typedOption.session);
-  assert.match(paused.reply, /ලෑස්ති/);
-  const restated = await turn("අනූ හතරයි විසිපහයි 60 එකයි 235 යි වි.", paused.session);
+  const fallback = await turn(unsure, partial.session);
+  assert.equal(fallback.dialogue.source, "fallback");
+  const restated = await turn("අනූ හතරයි විසිපහයි 60 එකයි 235 යි වි.", fallback.session);
   assert.equal(restated.confirmation, "942561235V");
   assert.doesNotMatch(restated.reply, /DEMO-1042/);
   assert.match((await turn("හරි.", restated.session)).tool.result, /DEMO-1042/);
@@ -244,6 +238,46 @@ test("Sinhala grouped NICs resolve from recording and following turns, with dist
   const separate = await turn("අසූදෙකයි තිස්හතයි දහතුනයි පනස්නවයයි එකයි වී.", initial.session);
   assert.equal(separate.confirmation, "823713591V");
   assert.equal((await turn("හරි.", separate.session)).tool.status, "Number not found");
+});
+
+test("the dialogue model uses previous context to choose a different move for the same unclear words", async (t) => {
+  const oldKey = process.env.GOOGLE_API_KEY;
+  process.env.GOOGLE_API_KEY = "fixture";
+  t.after(() => {
+    if (oldKey === undefined) delete process.env.GOOGLE_API_KEY;
+    else process.env.GOOGLE_API_KEY = oldKey;
+  });
+  const context = [];
+  t.mock.method(globalThis, "fetch", async (_url, request) => {
+    const body = JSON.parse(request.body);
+    const input = JSON.parse(body.contents[0].parts[0].text);
+    let output = input.activeRequest ? "help" : "dispute";
+    if (body.generationConfig.responseJsonSchema) {
+      context.push(input);
+      let move;
+      if (input.candidate) move = { action: "confirm_number", reply: "I heard [NUMBER]. Does that sound right?" };
+      else if (input.previousMove === "offer_alternative") move = { action: "wait", reply: "Take your time. I’m here when you have it." };
+      else if (input.previousMove === "clarify") move = { action: "offer_alternative", reply: "Would your account number be easier to find?" };
+      else move = { action: "clarify", reply: "Could you give me the number on your identity card?" };
+      output = JSON.stringify(move);
+    }
+    return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: output }] } }] }) };
+  });
+  const turn = async (transcript, session) =>
+    (await call(bankAgent, { transcript, session, language: "en" })).body;
+  const first = await turn("I have a card payment dispute.");
+  const repeat = await turn("Hmm.", first.session);
+  const wait = await turn("Hmm.", repeat.session);
+  assert.deepEqual([first, repeat, wait].map((r) => r.dialogue.action), ["clarify", "offer_alternative", "wait"]);
+  assert.equal(context[1].previousReply, first.reply);
+  assert.equal(context[2].previousReply, repeat.reply);
+  assert.equal(context[1].transcript, context[2].transcript);
+  assert.equal(wait.verified, undefined);
+  const proposed = await turn("942561235V", wait.session);
+  assert.equal(proposed.dialogue.action, "confirm_number");
+  assert.match(proposed.reply, /9 4 2 5 6 1 2 3 5 V/);
+  assert.equal(proposed.tool.status, "Waiting for confirmation");
+  assert.match((await turn("Yes.", proposed.session)).tool.result, /DEMO-1042/);
 });
 
 test("the live and agent pickers use the same twelve recorded fixtures", () => {
