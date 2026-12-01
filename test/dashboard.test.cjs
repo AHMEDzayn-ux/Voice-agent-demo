@@ -338,6 +338,10 @@ test("live wire sends identical PCM and ignores empty transcript results", () =>
 });
 
 test("an OpenAI credit error keeps the OpenAI row visible while other providers stream", async () => {
+  const raw = "The caller explains when they use public hospitals.";
+  const cleaned = "The caller explains when they use a public hospital.";
+  const intentRequests = [];
+  let player;
   class Socket extends EventTarget {
     static OPEN = 1;
     static CLOSING = 2;
@@ -348,20 +352,43 @@ test("an OpenAI credit error keeps the OpenAI row visible while other providers 
       this.openai = url.hostname === "api.openai.com";
       queueMicrotask(() => { this.readyState = Socket.OPEN; this.dispatchEvent(new Event("open")); });
     }
-    send() {
-      if (!this.openai) return;
-      const event = new MessageEvent("message", { data: JSON.stringify({ type: "error", error: { code: "credit_balance_exhausted" } }) });
-      this.dispatchEvent(event);
+    send(packet) {
+      if (!this.openai && typeof packet === "string") {
+        if (JSON.parse(packet).type === "CloseStream") this.close();
+        return;
+      }
+      const payload = this.openai ? { type: "error", error: { code: "credit_balance_exhausted" } }
+        : { type: "Results", is_final: true, channel: { alternatives: [{ transcript: raw }] } };
+      this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(payload) }));
     }
     close() { this.readyState = Socket.CLOSING; this.dispatchEvent(new Event("close")); }
   }
   const { nodes } = initDashboard("#live", {
     AbortController, URL, WebSocket: Socket,
-    AudioContext: class { async resume() {} createBufferSource() { return { start() {}, connect() {} }; } },
+    AudioContext: class {
+      async resume() {}
+      async close() {}
+      createBufferSource() { return player = { start() {}, connect() {} }; }
+    },
     OfflineAudioContext: class { async decodeAudioData() { return { duration: 0.02, length: 320, numberOfChannels: 1, getChannelData: () => new Float32Array(320) }; } },
-    fetch: async (url) => url === "/api/live-session"
-      ? { ok: true, json: async () => ({ tokens: { deepgram: "test", openai: "ek_test" }, openaiSetup: { type: "transcription" }, errors: { gemini: "Gemini unavailable" } }) }
-      : { ok: true, arrayBuffer: async () => new ArrayBuffer(0) },
+    async fetch(url, options) {
+      if (url === "/api/live-session") {
+        return { ok: true, json: async () => ({ tokens: { deepgram: "test", openai: "ek_test" }, openaiSetup: { type: "transcription" }, errors: { gemini: "Gemini unavailable" } }) };
+      }
+      if (url === "/api/live-intent") {
+        const body = JSON.parse(options.body);
+        intentRequests.push(body);
+        if (body.includeCleanup && intentRequests.filter((request) => request.includeCleanup).length === 1) {
+          return { ok: false, json: async () => ({ error: "Test: model busy" }) };
+        }
+        return { ok: true, json: async () => ({
+          intent: "public_healthcare_preferences", fields: { avoids_minor: true },
+          cleanedTranscript: body.includeCleanup ? cleaned : undefined,
+        }) };
+      }
+      assert.ok(url.startsWith("assets/"));
+      return { ok: true, arrayBuffer: async () => new ArrayBuffer(0) };
+    },
     setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
   });
   await nodes["live-stream"].callbacks.click();
@@ -372,6 +399,29 @@ test("an OpenAI credit error keeps the OpenAI row visible while other providers 
   assert.equal(visible[2].children[0].children[1].textContent, "API credits exhausted");
   assert.equal(visible[2].children[1].hidden, true);
   assert.equal(nodes["live-provider-notices"].hidden, true);
+
+  player.onended();
+  await new Promise(setImmediate);
+  nodes["live-review"].open = true;
+  nodes["live-review"].callbacks.toggle();
+  const button = nodes["live-review-run-cleanup"];
+  assert.equal(button.hidden, false);
+  assert.equal(button.textContent, "Run full-call cleanup");
+  assert.equal(intentRequests.some((request) => request.includeCleanup), false);
+  const request = button.callbacks.click();
+  assert.equal(button.disabled, true);
+  await request;
+  assert.equal(button.textContent, "Retry cleanup");
+  assert.equal(button.disabled, false);
+  assert.match(nodes["live-review-cleanup-mode"].textContent, /Test: model busy/);
+  await button.callbacks.click();
+  assert.equal(button.hidden, true);
+  assert.equal(nodes["live-review-cleanup-mode"].textContent, "Full-call cleanup");
+  assert.equal(transcriptText(nodes["live-review-llm"]), cleaned);
+  assert.deepEqual(intentRequests.filter((entry) => entry.includeCleanup), [
+    { text: raw, includeFields: true, includeCleanup: true },
+    { text: raw, includeFields: true, includeCleanup: true },
+  ]);
 });
 
 test("OpenAI input keeps the resampling phase and commits speech at a pause", () => {

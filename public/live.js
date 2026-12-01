@@ -289,6 +289,11 @@
     renderReviewedText(parts, complete);
   }
 
+  function canCleanReview(run, provider, raw) {
+    return Boolean(raw && run?.playback?.ended && run !== current && run.intent.expected && run.visibleProviders?.has(provider) &&
+      !run.failed.has(provider) && !run.digitDictation && states[provider].status.textContent === "Complete");
+  }
+
   function renderReview() {
     if (!reviewPanel.open) return;
     const run = lastRun?.referenceKey === selectedReference ? lastRun : null;
@@ -302,9 +307,9 @@
       : core.observe(run.events[provider], Infinity).raw;
     const result = run?.intent.results[provider];
     const fullText = result?.cleanedTranscript;
-    const fullMode = raw && complete && run.intent.expected && run.visibleProviders?.has(provider) &&
-      !run.failed.has(provider) && run.llmEnabled && !run.digitDictation;
-    const fullPending = fullMode && (!result || result.pending);
+    const canClean = canCleanReview(run, provider, raw);
+    const fullMode = canClean && result?.cleanupRequested;
+    const fullPending = fullMode && result.pending;
     const pending = !fullText && (fullPending || (run?.llmEnabled && parts.some((part) => part.batch?.llm.requestMs === undefined)));
     const hasCleanup = fragments.some((part) => part.corrected);
     const note = get("live-review-note");
@@ -313,11 +318,16 @@
         : `${run.recordingLabel} · ${complete ? "Complete" : run.playback && !run.playback.ended ? "Playback stopped early" : states[provider].status.textContent}`;
     const waiting = "Waiting for finalized speech…";
     let missingCleanup = finished ? "No LLM-cleaned text was returned." : waiting;
-    if (run && !run.llmEnabled) missingCleanup = "Enable LLM cleanup before starting a test.";
+    if (canClean && !fullMode) missingCleanup = "Select Run full-call cleanup to clean this transcript.";
+    else if (run && !run.llmEnabled) missingCleanup = "Enable LLM cleanup before starting a test.";
     else if (pending) missingCleanup = "Cleaning finalized chunks…";
     else if (run?.digitDictation) missingCleanup = parts.at(-1)?.batch?.llm.error || "Waiting for dictated digits.";
+    const cleanupButton = get("live-review-run-cleanup");
+    cleanupButton.hidden = !canClean || Boolean(fullText);
+    cleanupButton.disabled = Boolean(fullPending);
+    cleanupButton.textContent = fullPending ? "Running cleanup…" : fullMode ? "Retry cleanup" : "Run full-call cleanup";
     get("live-review-cleanup-mode").textContent = fullText ? "Full-call cleanup"
-      : fullPending ? "Full-call cleanup pending. Streaming chunks are shown below."
+      : fullPending ? "Full-call cleanup in progress."
         : fullMode ? `Full-call cleanup unavailable. ${result?.error || "The model did not return a usable transcription."}`
           : run?.llmEnabled && !run.digitDictation ? "Streaming chunk cleanup" : "";
     if (fullPending) missingCleanup = "Cleaning the full transcript…";
@@ -451,10 +461,11 @@
       : "Provider intent predictions";
   }
 
-  async function classifyIntent(run, provider, final) {
+  async function classifyIntent(run, provider, final, forceCleanup = false) {
     const intent = run.intent;
     if (!intent.expected || run.failed.has(provider) || lastRun !== run) return;
     const { raw, interim } = provider === "openai" ? run.openaiTranscript.text() : core.observe(run.events[provider], Infinity);
+    if (forceCleanup && !canCleanReview(run, provider, raw)) return;
     const text = final ? raw : [raw, interim].filter(Boolean).join(" ");
     const previous = intent.results[provider];
     const now = performance.now();
@@ -464,11 +475,13 @@
 
     previous?.controller.abort();
     const controller = new AbortController();
-    const result = { text, final, controller, pending: true, previews: final ? previews : previews + 1, time: now };
-    const includeCleanup = final && run.llmEnabled && !run.digitDictation;
+    const includeCleanup = final && (forceCleanup || run.llmEnabled) && !run.digitDictation;
+    const result = { text, final, controller, pending: true, cleanupRequested: includeCleanup,
+      previews: final ? previews : previews + 1, time: now };
     if (!final) result.intent = previous?.intent;
     intent.results[provider] = result;
     renderIntent();
+    if (final && reviewProvider.value === provider) renderReview();
     try {
       const response = await fetch("/api/live-intent", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -1242,6 +1255,13 @@
   });
   reviewPanel.addEventListener("toggle", renderReview);
   reviewProvider.addEventListener("change", renderReview);
+  get("live-review-run-cleanup").addEventListener("click", () => {
+    const run = lastRun?.referenceKey === selectedReference ? lastRun : null;
+    const provider = reviewProvider.value;
+    const result = run?.intent.results[provider];
+    if (!run || (result?.cleanupRequested && result.pending)) return;
+    return classifyIntent(run, provider, true, true);
+  });
   recordingSelect.addEventListener("change", () => selectReference(recordingReferenceKey()));
   referenceInput.addEventListener("input", () => {
     references.set(selectedReference, referenceInput.value.trim());
