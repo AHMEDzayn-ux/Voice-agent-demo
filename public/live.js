@@ -26,6 +26,7 @@
     nic: "Final NIC", nic_suffix: "Corrected NIC ending", phone: "Phone number", account: "Account number", amount_lkr: "Amount (LKR)",
     email: "Email address", delivery_before: "Delivery deadline (before)", old_road_matara_bridge: "Matara Old Road near bridge",
     prescription_sent: "Prescription sent", confirmation_missing: "No confirmation received", payment_time: "Payment time",
+    corrected_visit_time: "Corrected visit time",
   };
   const recordingSelect = get("live-recording");
   const referenceInput = get("live-reference");
@@ -52,6 +53,10 @@
     { id: "southern_accent/phone_clean", label: "Southern Sinhala accent · Telephone (G.711 A-law)", audio: "assets/southern-accent-phone-clean.wav" },
     { id: "southern_accent/phone_fan", label: "Southern Sinhala accent · Telephone + fan noise", audio: "assets/southern-accent-phone-fan.wav" },
     { id: "southern_accent/phone_office", label: "Southern Sinhala accent · Telephone + office noise", audio: "assets/southern-accent-phone-office.wav" },
+    { id: "upcountry_accent/clean", label: "Upcountry Sinhala · Clean recording", audio: "assets/upcountry-clean.wav" },
+    { id: "upcountry_accent/phone_clean", label: "Upcountry Sinhala · Telephone (G.711 A-law)", audio: "assets/upcountry-phone-clean.wav" },
+    { id: "upcountry_accent/phone_fan", label: "Upcountry Sinhala · Telephone + fan noise", audio: "assets/upcountry-phone-fan.wav" },
+    { id: "upcountry_accent/phone_office", label: "Upcountry Sinhala · Telephone + office noise", audio: "assets/upcountry-phone-office.wav" },
   ]);
   let localFile = null;
   let current = null;
@@ -351,7 +356,8 @@
     renderNumberReview(run, provider, parts, complete);
     const fields = recovery?.fields || result?.fields;
     const keyFields = get("live-review-key-fields");
-    const keys = ["amount_lkr", "payment_time", "nic", "nic_suffix"].filter((key) => Object.hasOwn(run?.intent.reference || {}, key));
+    const keys = ["amount_lkr", "payment_time", "nic", "nic_suffix", "account", "corrected_visit_time", "phone", "delivery_before"]
+      .filter((key) => Object.hasOwn(run?.intent.reference || {}, key));
     keyFields.hidden = !fields || !keys.length;
     keyFields.replaceChildren();
     if (fields) {

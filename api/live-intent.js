@@ -3,6 +3,7 @@
 const { labels, slots, normalizeSlot } = require("../public/intent-labels.js");
 const { resolveSpokenNic, spokenNicSuffix, inferLegacyNic, validNic } = require("../lib/spoken-nic.js");
 const { spokenSplitRupees, normalizePaymentTranscript, hasApproximateHour } = require("../lib/payment-transcript.js");
+const { correctedVisitTime } = require("../lib/spoken-visit-time.js");
 
 const instruction = [
   "Classify the speaker’s primary intent in this Sinhala or Sinhala-English speech transcript.",
@@ -55,7 +56,8 @@ function extractedFields(intent, output, text) {
     const normalized = normalizeSlot(key, output?.[key]);
     const value = key === "nic" ? resolveSpokenNic(text, normalized, payment)
       : key === "nic_suffix" ? spokenNicSuffix(text, payment) ?? normalized
-        : key === "amount_lkr" && payment ? spokenSplitRupees(text) ?? normalized : normalized;
+        : key === "amount_lkr" && payment ? spokenSplitRupees(text) ?? normalized
+          : key === "corrected_visit_time" ? correctedVisitTime(text) ?? normalized : normalized;
     const pattern = Object.hasOwn(exactPatterns, key) ? exactPatterns[key] : null;
     const valid = description.endsWith("(boolean)") ? typeof value === "boolean"
       : typeof value === "string" && value.length <= 200 && (!pattern || pattern.test(value));

@@ -6,6 +6,7 @@
     urban_fast: "payment_dispute",
     southern_accent: "internet_outage_technician",
     pause_and_talk: "public_healthcare_preferences",
+    upcountry_accent: "prescription_delivery",
   });
   const labels = Object.freeze({
     internet_uses: "Explain why they use the internet",

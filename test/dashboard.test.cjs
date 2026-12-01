@@ -12,6 +12,7 @@ const liveCleanup = require("../api/live-cleanup.js");
 const liveIntent = require("../api/live-intent.js");
 const { resolveSpokenNic, spokenNicSuffix, inferLegacyNic } = require("../lib/spoken-nic.js");
 const { spokenSplitRupees, normalizePaymentTranscript, hasApproximateHour } = require("../lib/payment-transcript.js");
+const { correctedVisitTime } = require("../lib/spoken-visit-time.js");
 const { readDictatedDigits } = require("../lib/dictated-digits.js");
 const groqTranscribe = require("../api/groq-transcribe.js");
 
@@ -259,7 +260,7 @@ test("live view shows the OpenAI placeholder without a key and can select a loca
   const recordings = nodes["live-recording"];
   assert.equal(recordings.children.length, 1);
   assert.equal(recordings.children[0].label, "Simulated recordings");
-  assert.equal(recordings.children[0].children.length, 18);
+  assert.equal(recordings.children[0].children.length, 22);
   assert.equal(recordings.value, "pause_and_talk/clean");
   assert.match(nodes["live-reference"].value, /^සුළු අසනීපයක්/);
   recordings.value = "code_switch/phone_office";
@@ -310,6 +311,24 @@ test("live view shows the OpenAI placeholder without a key and can select a loca
     assert.equal(phone.readUInt16LE(22), 1);
     assert.equal(phone.readUInt32LE(24), 8000);
     assert.equal(phone.readUInt32LE(40), 393792 * 2);
+  }
+  for (const [condition, asset, rate] of [
+    ["clean", "upcountry-clean.wav", 16000],
+    ["phone_clean", "upcountry-phone-clean.wav", 8000],
+    ["phone_fan", "upcountry-phone-fan.wav", 8000],
+    ["phone_office", "upcountry-phone-office.wav", 8000],
+  ]) {
+    const id = `upcountry_accent/${condition}`;
+    assert.ok(recordings.children[0].children.some((entry) => entry.value === id));
+    recordings.value = id;
+    recordings.callbacks.change();
+    assert.equal(nodes["live-reference"].value, browser.DEMO_REFERENCES.upcountry_accent);
+    assert.match(nodes["live-intent-reference"].textContent, /prescription.*delivery/);
+    assert.match(nodes["live-slu-reference-fields"].textContent, /Final NIC196523401198.*Phone number0714589920.*11:00/);
+    const audio = fs.readFileSync(path.join(site, "assets", asset));
+    assert.equal(audio.toString("ascii", 8, 16), "WAVEfmt ");
+    assert.equal(audio.readUInt16LE(22), 1);
+    assert.equal(audio.readUInt32LE(24), rate);
   }
   nodes["live-llm"].callbacks.change({ target: { checked: true } });
   assert.equal(nodes["live-stage"].value, "llm");
@@ -927,6 +946,14 @@ test("intent endpoint keeps the expected label out of the model input and reject
   assert.equal(response.body.fields.nic_suffix, "1235V");
   assert.equal(response.body.nicCandidate, "942561235V");
 
+  transcript = "එකවුන්ට් නම්බර් එක 0245 889210. ටෙක්නිෂන් කෙනෙක් එවන්න පුළුවන් නම් හෙට උදේ 9:30 ට විතර ආ නැහැ නැහැ 10:30 ට විතර එන්න කියන්නකෝ.";
+  request.body.text = transcript;
+  output = JSON.stringify({ intent: "internet_outage_technician", fields: { corrected_visit_time: "09:30", account: "0245889210" }, cleanedTranscript: transcript });
+  await liveIntent(request, response);
+  assert.equal(response.code, 200);
+  assert.equal(response.body.fields.corrected_visit_time, "10:30");
+  assert.equal(response.body.fields.account, "0245889210");
+
   transcript = "මගේ ක් රඩිට් කාඩ් එකෙන් රුපියල් 28,500ක් 50ක් deduct වෙලා හැබැයි merchant ට ගිහින් නෑ. මගේ එස නම්බ් එක 94 25යි 61යි 24යි v අ නෑ නැ සොරි අන්තිමට 12 35 වීන්න ඕනේ.";
   request.body.text = transcript;
   output = null;
@@ -957,6 +984,15 @@ test("spoken NIC resolution applies a full restatement or a suffix correction wi
   assert.equal(inferLegacyNic("NIC 942561234V, sorry, the last part is 1235V."), null);
   assert.equal(resolveSpokenNic("NIC number එක 942561234V... ආ නෑ, අන්තිමට...", "942561234V"), null);
   assert.equal(resolveSpokenNic("NIC number එක 942561234V. Email එක අලුත්."), "942561234V");
+});
+
+test("visit time resolution uses the last supported spoken correction", () => {
+  assert.equal(correctedVisitTime("හෙට උදේ 9.30ට විතර—ආ, නෑ, 10.30ට විතර එන්ට කියන්ටකෝ."), "10:30");
+  assert.equal(correctedVisitTime("උදේ නවයයි තිහයි, ආ නැහැ දහය හමාරට එන්න."), "10:30");
+  assert.equal(correctedVisitTime("9:30 a.m., no, make it 10:30, sorry, 11:15."), "11:15");
+  assert.equal(correctedVisitTime("සවස 2:30ට, ආ නැහැ 3:30ට."), "15:30");
+  assert.equal(correctedVisitTime("The technician can come at 9:30 or 10:30."), null);
+  assert.equal(correctedVisitTime("ටෙක්නිෂන් කෙනෙක් 9:30 ට විතර එන්න."), null);
 });
 
 test("noisy Nova-3 output merges the split rupee amount and keeps the corrected ending without inventing the full NIC", () => {

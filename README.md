@@ -61,6 +61,8 @@ ffmpeg -i telephone-alaw.wav -map_metadata -1 -fflags +bitexact -c:a pcm_s16le p
 
 **Fast urban speech** and **Southern Sinhala accent** in Live test each include the original speech, telephone-only, telephone plus fan, and telephone plus office variants. Their noise mixes use an 18 dB pre-filter SNR target for a lighter background. All variants of each scenario share the supplied reference, including the spoken corrections. Verify the amounts, identifiers, times, and email separately when evaluating field accuracy. WER and CER normalize punctuation.
 
+**Upcountry Sinhala** includes clean, G.711 A-law telephone, telephone with fan noise, and telephone with office noise from the same recording. The noise mixes target 18 dB before filtering. Its synthetic script preserves both spoken NIC values. The field reference uses the corrected NIC and includes the phone number and requested delivery deadline.
+
 ## Preview and test
 
 Serve `public` locally for a browser preview:
