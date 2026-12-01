@@ -20,7 +20,13 @@
   const cleanupContextLimit = 480;
   const intentPreviewInterval = 8000;
   const maxIntentPreviews = 3;
-  const { expected: expectedIntents, labels: intentLabels } = window.IntentLabels;
+  const { expected: expectedIntents, labels: intentLabels, normalizeSlot } = window.IntentLabels;
+  const semanticReferences = window.SLU_REFERENCES || {};
+  const fieldLabels = {
+    nic: "Final NIC", nic_suffix: "Corrected NIC ending", phone: "Phone number", account: "Account number", amount_lkr: "Amount (LKR)",
+    email: "Email address", delivery_before: "Delivery deadline (before)", old_road_matara_bridge: "Matara Old Road near bridge",
+    prescription_sent: "Prescription sent", confirmation_missing: "No confirmation received", payment_time: "Payment time",
+  };
   const recordingSelect = get("live-recording");
   const referenceInput = get("live-reference");
   const reviewPanel = get("live-review");
@@ -292,10 +298,15 @@
     const complete = finished && states[provider].status.textContent === "Complete" && (!run.playback || run.playback.ended);
     const parts = run ? finalizedParts(run, provider) : [];
     const fragments = run?.llmEnabled ? llmFragments(parts, run.digitDictation) : [];
-    const pending = run?.llmEnabled && parts.some((part) => part.batch?.llm.requestMs === undefined);
-    const hasCleanup = fragments.some((part) => part.corrected);
     const raw = !run ? "" : provider === "openai" ? run.openaiTranscript.text().raw
       : core.observe(run.events[provider], Infinity).raw;
+    const result = run?.intent.results[provider];
+    const fullText = result?.cleanedTranscript;
+    const fullMode = raw && complete && run.intent.expected && run.visibleProviders?.has(provider) &&
+      !run.failed.has(provider) && run.llmEnabled && !run.digitDictation;
+    const fullPending = fullMode && (!result || result.pending);
+    const pending = !fullText && (fullPending || (run?.llmEnabled && parts.some((part) => part.batch?.llm.requestMs === undefined)));
+    const hasCleanup = fragments.some((part) => part.corrected);
     const note = get("live-review-note");
     note.textContent = !run ? "Run a live test to compare results."
       : !finished ? `${run.recordingLabel} · Finalized chunks update as they arrive.`
@@ -305,9 +316,14 @@
     if (run && !run.llmEnabled) missingCleanup = "Enable LLM cleanup before starting a test.";
     else if (pending) missingCleanup = "Cleaning finalized chunks…";
     else if (run?.digitDictation) missingCleanup = parts.at(-1)?.batch?.llm.error || "Waiting for dictated digits.";
+    get("live-review-cleanup-mode").textContent = fullText ? "Full-call cleanup"
+      : fullPending ? "Full-call cleanup pending. Streaming chunks are shown below."
+        : fullMode ? `Full-call cleanup unavailable. ${result?.error || "The model did not return a usable transcription."}`
+          : run?.llmEnabled && !run.digitDictation ? "Streaming chunk cleanup" : "";
+    if (fullPending) missingCleanup = "Cleaning the full transcript…";
     const results = {
       raw,
-      llm: hasCleanup ? fragments.map((part) => part.text).join(" ") : "",
+      llm: fullText || (hasCleanup ? fragments.map((part) => part.text).join(" ") : ""),
     };
     for (const [stage, text] of Object.entries(results)) {
       const id = `live-review-${stage}`;
@@ -316,26 +332,68 @@
       const ready = complete && (stage !== "llm" || !pending);
       readOutput(id, text, placeholder, ready ? reference : "");
       const label = text ? scoreLabel(reference, ready ? core.score(reference, text) : null, ready) : "";
-      const fallback = stage === "llm" && text && fragments.some((part) => !part.corrected);
+      const fallback = stage === "llm" && !fullText && text && fragments.some((part) => !part.corrected);
       get(`${id}-score`).textContent = fallback ? `${label} · Includes provider text` : label;
     }
     renderNumberReview(run, provider, parts, complete);
+    const fields = result?.fields;
+    get("live-resolved").hidden = !fields || !Object.keys(fields).length;
+    get("live-resolved-fields").replaceChildren();
+    if (fields && Object.keys(fields).length) {
+      get("live-resolved-fields").append(fieldComparisons(run.intent.reference, fields));
+    }
+  }
+
+  function fieldName(key) {
+    return fieldLabels[key] || key[0].toUpperCase() + key.slice(1).replaceAll("_", " ");
+  }
+
+  function fieldValue(key, value) {
+    if (value == null) return "Missing";
+    if (typeof value === "boolean") return value ? "Yes" : "No";
+    return key === "email" ? value : value.replaceAll("_", " ");
+  }
+
+  function slotMatches(key, value, expected) {
+    return normalizeSlot(key, value) === normalizeSlot(key, expected);
+  }
+
+  function fieldComparisons(reference, fields) {
+    const list = make("dl", null, "slu-reference-list");
+    for (const [key, expected] of Object.entries(reference)) {
+      const item = make("div");
+      const actual = fields[key];
+      const verdict = actual == null ? "Missing" : slotMatches(key, actual, expected) ? "Match" : "Mismatch";
+      item.append(make("dt", `${fieldName(key)} · ${verdict}`),
+        make("dd", `Expected: ${fieldValue(key, expected)}`), make("dd", `Extracted: ${fieldValue(key, actual)}`));
+      list.append(item);
+    }
+    return list;
   }
 
   function renderIntent() {
     const selected = recordingSelect.value;
     const run = current || (lastRun?.recordingId === selected ? lastRun : null);
-    const expected = run ? run.intent.expected : expectedIntents[selected.split("/")[0]];
+    const scenario = selected.split("/")[0];
+    const expected = run ? run.intent.expected : expectedIntents[scenario];
+    const reference = run ? run.intent.reference : semanticReferences[scenario] || {};
+    const referenceFields = get("live-slu-reference-fields");
+    get("live-slu-reference-details").hidden = !expected || !Object.keys(reference).length;
+    if (referenceFields.values !== reference) {
+      referenceFields.values = reference;
+      referenceFields.replaceChildren();
+      for (const [key, value] of Object.entries(reference)) referenceFields.append(make("dt", fieldName(key)), make("dd", fieldValue(key, value)));
+    }
     const details = get("live-intent-results");
     const rows = get("live-intent-rows");
     details.hidden = !expected || !run;
     get("live-intent-reference").textContent = expected ? `Expected intent: ${intentLabels[expected]}` : "";
     const note = get("live-intent-note");
-    const message = !expected ? "Intent matching is available for the four labeled demo recordings and their audio variants."
-      : !run ? "Play the recording to compare live predictions with the label from its exact transcript."
-        : run === current ? "Predictions use the raw streaming transcript and can change during playback."
-          : !run.playback?.ended ? "Playback did not finish. No intent score was recorded."
-            : "Final scores use each provider’s finalized raw transcript and the recording’s reference label.";
+    const message = !expected ? "Intent and field matching are available for the labeled demo recordings and their audio variants."
+      : !run ? "Play the recording to compare provider results with the transcript and reference fields."
+        : run === current ? "Intent updates during playback. Field extraction runs on the complete transcript to apply caller corrections."
+          : !run.playback?.ended ? "Playback did not finish. No final score was recorded."
+            : "Field results compare extracted values with the reference, including the caller’s final corrections.";
     if (note.textContent !== message) note.textContent = message;
     rows.replaceChildren();
     if (details.hidden) return;
@@ -364,6 +422,19 @@
         verdict = states[provider].status.textContent === "Complete" ? "No finalized text" : states[provider].status.textContent;
       }
       row.append(name, make("td", intentLabels[result?.intent] || "—"), make("td", verdict));
+      const fieldCell = make("td", "—");
+      if (result?.fields) {
+        const checks = make("details");
+        checks.open = run.intent.expanded.has(provider);
+        checks.addEventListener("toggle", () => {
+          if (checks.open) run.intent.expanded.add(provider);
+          else run.intent.expanded.delete(provider);
+        });
+        const total = Object.entries(reference).filter(([key, value]) => slotMatches(key, result.fields[key], value)).length;
+        checks.append(make("summary", `${total}/${Object.keys(reference).length} fields correct`), fieldComparisons(reference, result.fields));
+        fieldCell.replaceChildren(checks);
+      }
+      row.append(fieldCell);
       rows.append(row);
     }
     get("live-intent-summary").textContent = scored
@@ -385,22 +456,31 @@
     previous?.controller.abort();
     const controller = new AbortController();
     const result = { text, final, controller, pending: true, previews: final ? previews : previews + 1, time: now };
+    const includeCleanup = final && run.llmEnabled && !run.digitDictation;
     if (!final) result.intent = previous?.intent;
     intent.results[provider] = result;
     renderIntent();
     try {
       const response = await fetch("/api/live-intent", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }), signal: AbortSignal.any([controller.signal, AbortSignal.timeout(6500)]),
+        body: JSON.stringify(final ? { text, includeFields: true, includeCleanup } : { text }),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(includeCleanup ? 19000 : final ? 10000 : 6500)]),
       });
       const data = await response.json().catch(() => ({}));
-      if (response.ok && Object.hasOwn(intentLabels, data.intent)) result.intent = data.intent;
-      else result.error = data.error || "Intent classifier unavailable";
+      if (response.ok && Object.hasOwn(intentLabels, data.intent)) {
+        result.intent = data.intent;
+        if (final && data.fields && typeof data.fields === "object") result.fields = data.fields;
+        if (includeCleanup && typeof data.cleanedTranscript === "string") result.cleanedTranscript = data.cleanedTranscript;
+      } else result.error = data.error || "Intent classifier unavailable";
     } catch {
       if (!controller.signal.aborted) result.error = "Intent classifier unavailable";
     } finally {
       result.pending = false;
-      if (!controller.signal.aborted && lastRun === run && intent.results[provider] === result) renderIntent();
+      if (!controller.signal.aborted && lastRun === run && intent.results[provider] === result) {
+        renderIntent();
+        if (final) render(run, provider);
+        if (final && reviewProvider.value === provider) renderReview();
+      }
     }
   }
 
@@ -420,10 +500,14 @@
     const pipeline = run.pipeline[provider];
     const stage = get("live-stage").value;
     const parts = finalizedParts(run, provider);
+    const cleanedTranscript = stage === "llm" ? run.intent.results[provider]?.cleanedTranscript : null;
     ui.transcript.replaceChildren();
     let fallbackVisible = false;
     let scoredText = "";
-    if (stage === "llm" && run.llmEnabled && (parts.length || interim)) {
+    if (cleanedTranscript) {
+      scoredText = cleanedTranscript;
+      ui.transcript.append(make("span", cleanedTranscript));
+    } else if (stage === "llm" && run.llmEnabled && (parts.length || interim)) {
       let hasText = false;
       for (const { text, corrected } of llmFragments(parts, run.digitDictation)) {
         if (!text) continue;
@@ -452,7 +536,7 @@
         : `${kind} received at recording ${elapsed(latest.position)}`;
     }
     const reference = references.get(run.referenceKey);
-    const cleanupPending = stage === "llm" && parts.some((part) => part.batch?.llm.requestMs === undefined);
+    const cleanupPending = stage === "llm" && !cleanedTranscript && parts.some((part) => part.batch?.llm.requestMs === undefined);
     const score = reference && scoredText && ui.status.textContent === "Complete" && !cleanupPending && (!run.playback || run.playback.ended)
       ? core.score(reference, scoredText) : null;
     ui.accuracy.hidden = !score;
@@ -1004,7 +1088,9 @@
       pipeline: Object.fromEntries(Object.keys(providers).map((provider) => [provider, { parts: new Map(), pending: [], interims: new Map() }])),
       cleanupRequests: new Map(),
       recordingId: mode === "recording" ? selected : null,
-      intent: { expected: mode === "recording" && clip ? expectedIntents[clip.id.split("/")[0]] : null, results: {} },
+      intent: { expected: mode === "recording" && clip ? expectedIntents[clip.id.split("/")[0]] : null,
+        reference: clip && mode === "recording" ? semanticReferences[clip.id.split("/")[0]] || {} : {},
+        results: {}, expanded: new Set() },
       referenceKey: mode === "mic" ? "microphone" : recordingReferenceKey(),
       recordingLabel: mode === "mic" ? "Microphone recording" : file?.name || clip.label,
     };

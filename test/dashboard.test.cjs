@@ -10,6 +10,7 @@ const wire = require("../public/live-wire.js");
 const liveSession = require("../api/live-session.js");
 const liveCleanup = require("../api/live-cleanup.js");
 const liveIntent = require("../api/live-intent.js");
+const { resolveSpokenNic, spokenNicSuffix } = require("../lib/spoken-nic.js");
 const { readDictatedDigits } = require("../lib/dictated-digits.js");
 const groqTranscribe = require("../api/groq-transcribe.js");
 
@@ -63,7 +64,7 @@ function initDashboard(initialHash = "", runtime = {}) {
   };
   browser.window = browser;
   const sandbox = vm.createContext(browser);
-  for (const file of ["assets/demo-data.js", "assets/references.js", "assets/intent-benchmark.js", "intent-labels.js", "demo-core.js", "live-wire.js", "live-azure.js", "app.js", "live.js"]) {
+  for (const file of ["assets/demo-data.js", "assets/references.js", "assets/slu-references.js", "assets/intent-benchmark.js", "intent-labels.js", "demo-core.js", "live-wire.js", "live-azure.js", "app.js", "live.js"]) {
     vm.runInContext(load(file), sandbox, { filename: file });
   }
   return { nodes, data: browser.DEMO_DATA, browser };
@@ -594,10 +595,12 @@ test("recording automatically streams to configured providers and shares identic
       }
       if (url === "/api/live-intent") {
         const body = JSON.parse(options.body);
-        assert.deepEqual(Object.keys(body), ["text"]);
+        assert.deepEqual(Object.keys(body), body.includeFields ? ["text", "includeFields", "includeCleanup"] : ["text"]);
         intentBodies.push(body.text);
         const intent = body.text.includes(short) ? "internet_uses" : "unclear";
-        return { ok: true, json: async () => ({ intent }) };
+        const fields = body.includeFields ? { news_research: true } : undefined;
+        const cleanedTranscript = body.includeCleanup ? "Full-call transcription returned by the model." : undefined;
+        return { ok: true, json: async () => ({ intent, fields, cleanedTranscript }) };
       }
       if (url === "/api/groq-transcribe") {
         assert.deepEqual(Buffer.from(JSON.parse(options.body).audio, "base64"), Buffer.concat(sent.deepgram));
@@ -738,19 +741,22 @@ test("recording automatically streams to configured providers and shares identic
   assert.equal(cleanupBodies.length, 3);
   assert.equal(requested.filter((url) => url === "/api/groq-transcribe").length, 1);
   assert.match(nodes["live-status"].textContent, /complete/i);
+  assert.equal(nodes["live-review-cleanup-mode"].textContent, "Full-call cleanup");
+  assert.equal(transcriptText(nodes["live-review-llm"]), "Full-call transcription returned by the model.");
   assert.ok(intentBodies.includes(`${final} ${final} ${short}`));
   const [intentRow] = nodes["live-intent-rows"].children;
-  assert.deepEqual(intentRow.children.map((cell) => cell.textContent), ["Nova-3", "Explain why they use the internet", "Match"]);
+  assert.deepEqual(intentRow.children.slice(0, 3).map((cell) => cell.textContent), ["Nova-3", "Explain why they use the internet", "Match"]);
+  assert.match(intentRow.children[3].textContent, /1\/5 fields correct.*Expected: Yes.*Extracted: Yes/);
   assert.match(nodes["live-intent-summary"].textContent, /1\/5 scored providers matched/);
   const deepgramAccuracy = readyRows[0].children[1].children[3];
   assert.equal(deepgramAccuracy.hidden, false);
   assert.equal(deepgramAccuracy.textContent, "WER 0.0% · CER 0.0%");
   assert.equal(nodes["live-review-raw-score"].textContent, "CER 0.0% · WER 0.0%");
-  assert.equal(nodes["live-review-llm-score"].textContent, "CER 0.0% · WER 0.0%");
+  assert.notEqual(nodes["live-review-llm-score"].textContent, "CER 0.0% · WER 0.0%");
   nodes["live-review-provider"].value = "azure";
   nodes["live-review-provider"].callbacks.change();
   assert.equal(transcriptText(nodes["live-review-raw"]), final);
-  assert.equal(transcriptText(nodes["live-review-llm"]), `${final}.`);
+  assert.equal(transcriptText(nodes["live-review-llm"]), "Full-call transcription returned by the model.");
   const numberSelect = nodes["number-changes"].children[0].children[1];
   assert.deepEqual(numberSelect.children.map((option) => option.value), ["", "002552"]);
   assert.match(nodes["number-changes"].textContent, /Recognized words: බිංදු දෙකයි/);
@@ -776,8 +782,10 @@ test("recording automatically streams to configured providers and shares identic
   }
   nodes["live-stage"].value = "llm";
   nodes["live-stage"].callbacks.change();
-  assert.equal(deepgramAccuracy.textContent, "WER 0.0% · CER 0.0%");
-  for (const panel of nodes["live-feeds"].children) assert.equal(panel.children[1].children[0].children[0].textContent, `${final}.`);
+  assert.notEqual(deepgramAccuracy.textContent, "WER 0.0% · CER 0.0%");
+  for (const panel of nodes["live-feeds"].children) {
+    assert.equal(panel.children[1].children[0].children[0].textContent, "Full-call transcription returned by the model.");
+  }
 });
 
 test("intent endpoint keeps the expected label out of the model input and rejects unknown labels", async (t) => {
@@ -787,14 +795,15 @@ test("intent endpoint keeps the expected label out of the model input and reject
     if (key === undefined) delete process.env.GROQ_API_KEY;
     else process.env.GROQ_API_KEY = key;
   });
-  const transcript = "I paid online but the merchant never received my card payment.";
+  const transcript = "I paid online but the merchant never received my card payment. NIC 111111234X, sorry, last part 1236X.";
   let output = "payment_dispute";
   t.mock.method(globalThis, "fetch", async (url, options) => {
     assert.equal(url, "https://api.groq.com/openai/v1/chat/completions");
-    const { messages } = JSON.parse(options.body);
+    const { messages, response_format: responseFormat } = JSON.parse(options.body);
     assert.match(messages[0].content, /payment_dispute/);
     assert.match(messages[0].content, /internet_uses/);
     assert.deepEqual(JSON.parse(messages[1].content), { transcript });
+    if (output.startsWith("{")) assert.equal(responseFormat.type, "json_object");
     return { ok: true, json: async () => ({ choices: [{ finish_reason: "stop", message: { content: output } }] }) };
   });
   const request = { method: "POST", body: { text: transcript, expected: "internet_uses" } };
@@ -808,6 +817,30 @@ test("intent endpoint keeps the expected label out of the model input and reject
   await liveIntent(request, response);
   assert.equal(response.code, 502);
   assert.equal(response.body.intent, undefined);
+
+  request.body.includeFields = true;
+  request.body.includeCleanup = true;
+  output = JSON.stringify({ intent: "payment_dispute", fields: {
+    nic: "111111234X", amount_lkr: "28,550", debited_merchant_missing: true, email: "unverified", other: "discard",
+  }, cleanedTranscript: "I made an online card payment, but the merchant never received it. NIC 111111234X, sorry, ending 1236X." });
+  await liveIntent(request, response);
+  assert.equal(response.code, 200);
+  assert.equal(response.body.fields.nic, "111111236X");
+  assert.equal(response.body.fields.nic_suffix, "1236X");
+  assert.match(response.body.cleanedTranscript, /online card payment/);
+  assert.equal(response.body.fields.amount_lkr, "28550");
+  assert.equal(response.body.fields.email, null);
+  assert.equal(response.body.fields.other, undefined);
+});
+
+test("spoken NIC resolution applies a full restatement or a suffix correction without inventing missing digits", () => {
+  assert.equal(resolveSpokenNic("NIC number එක... 111100001234. ආ නෑ, 111100001243. Phone number එක තියෙනවා."), "111100001243");
+  assert.equal(resolveSpokenNic("NIC number එක 942561234V—නෑ නෑ, සොරි, අන්තිමට 1235V."), "942561235V");
+  assert.equal(resolveSpokenNic("මගේ එන් අයි සී 94 යි 25 යි 60 එකයි 200 තිස් හතරයි වී. ආ නෑ සොරි අන්තිමට 12 35 වී එන්න ඕනෙ."), "942561235V");
+  assert.equal(resolveSpokenNic("NIC number එක 94256... ආ නෑ, අන්තිමට 1235V."), null);
+  assert.equal(spokenNicSuffix("NIC number එක 94256... ආ නෑ, අන්තිමට 12 35 වී."), "1235V");
+  assert.equal(resolveSpokenNic("NIC number එක 942561234V... ආ නෑ, අන්තිමට...", "942561234V"), null);
+  assert.equal(resolveSpokenNic("NIC number එක 942561234V. Email එක අලුත්."), "942561234V");
 });
 
 test("cleanup preserves numbers, dialect and email while allowing supported formatting", async (t) => {

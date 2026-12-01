@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="style.css">
   <script src="assets/demo-data.js" defer></script>
   <script src="assets/references.js" defer></script>
+  <script src="assets/slu-references.js" defer></script>
   <script src="assets/intent-benchmark.js" defer></script>
   <script src="intent-labels.js" defer></script>
   <script src="demo-core.js" defer></script>
@@ -92,14 +93,18 @@
       <p id="live-digits-help" class="live-provider-notices" hidden>Speak only the identifier, in digits or groups. LLM cleanup joins the groups as they arrive.</p>
       <p id="live-provider-notices" role="status" class="live-provider-notices" hidden></p>
       <section id="live-intent" class="live-intent" aria-labelledby="live-intent-heading">
-        <h2 id="live-intent-heading">Live intent match</h2>
+        <h2 id="live-intent-heading">Live intent and field match</h2>
         <p id="live-intent-reference"></p>
         <p id="live-intent-note" class="section-note" role="status"></p>
+        <details id="live-slu-reference-details" class="per-call" hidden>
+          <summary>Reference fields for this recording</summary>
+          <dl id="live-slu-reference-fields" class="slu-reference-list"></dl>
+        </details>
         <details id="live-intent-results" class="per-call" hidden>
           <summary id="live-intent-summary">Provider intent predictions</summary>
           <div class="table-scroll evidence-table" role="region" aria-label="Live intent predictions by provider" tabindex="0">
             <table role="table">
-              <thead><tr><th scope="col">Transcription model</th><th scope="col">Predicted intent</th><th scope="col">Comparison</th></tr></thead>
+              <thead><tr><th scope="col">Transcription model</th><th scope="col">Predicted intent</th><th scope="col">Intent match</th><th scope="col">Field results</th></tr></thead>
               <tbody id="live-intent-rows"></tbody>
             </table>
           </div>
@@ -116,8 +121,18 @@
         <div class="review-grid" role="region" aria-label="Live transcripts compared with the exact transcript">
           <article class="stage"><h3><label for="live-reference">Exact transcript</label></h3><textarea class="stage-output review-reference" id="live-reference" lang="si" maxlength="12000" placeholder="Paste the exact wording. For a mic test, paste it after the run."></textarea></article>
           <article class="stage"><h3>Raw</h3><div id="live-review-raw" class="stage-output" lang="si" tabindex="0"></div><p id="live-review-raw-score" class="stage-score"></p></article>
-          <article class="stage"><h3>LLM cleanup</h3><div id="live-review-llm" class="stage-output" lang="si" tabindex="0"></div><p id="live-review-llm-score" class="stage-score"></p></article>
+          <article class="stage">
+            <h3>LLM cleanup</h3>
+            <p id="live-review-cleanup-mode" class="stage-meta" role="status"></p>
+            <div id="live-review-llm" class="stage-output" lang="si" tabindex="0"></div>
+            <p id="live-review-llm-score" class="stage-score"></p>
+          </article>
         </div>
+        <section id="live-resolved" class="number-review" aria-labelledby="live-resolved-heading" hidden>
+          <h3 id="live-resolved-heading">Resolved fields from the full call</h3>
+          <p class="stage-meta">The resolved value applies spoken corrections. The transcript above preserves what was said.</p>
+          <div id="live-resolved-fields"></div>
+        </section>
         <section id="number-review" class="number-review" aria-labelledby="number-review-heading" hidden>
           <h3 id="number-review-heading">Number review</h3>
           <p class="stage-meta">Check the audio before choosing a value. For account numbers, confirm the digits one by one.</p>

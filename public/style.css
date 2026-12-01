@@ -91,6 +91,10 @@ h1 { margin: 0; font-size: clamp(1.13rem, 2.25vw, 1.45rem); line-height: 1.14; l
 .live-intent .per-call { border-bottom: 0; padding-bottom: 0; }
 .live-intent .evidence-table { margin-top: 0; }
 .live-intent td { text-align: left; }
+.slu-reference-list { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 5px 12px; margin: 6px 0; overflow-wrap: anywhere; }
+.slu-reference-list dt { font-weight: 700; }
+.slu-reference-list dd { margin: 0; color: var(--muted); }
+.slu-reference-list > div { grid-column: 1 / -1; padding-top: 5px; border-top: 1px solid var(--line); }
 .pilot-live a { color: var(--green); }
 .pilot-live { margin-bottom: 14px; }
 .live-feeds { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
