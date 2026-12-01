@@ -46,6 +46,7 @@
   const settings = () => Object.fromEntries(configurations.map((key) => [key, get(key).value]));
   const status = (message) => { get("status").textContent = message; };
   const time = (ms) => ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
+  const audioTime = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
   const canUseStt = () => !available || available.includes(get("stt").value);
   const cloudVoiceForSample = () => {
     const voice = get("tts").value;
@@ -67,15 +68,16 @@
     get("sample-title").textContent = archived ? groups[scenario].label : demo.label;
     get("sample-text").lang = archived ? "si" : labels[language];
     get("sample-text").textContent = archived ? window.DEMO_REFERENCES[scenario] : demo.text[language];
-    get("sample-audio").textContent = archived ? "Play recording through STT" : "Play sample through STT";
+    get("sample-audio").textContent = archived ? "Play recording and run agent" : "Play sample and run agent";
     get("sample-text-action").textContent = archived ? "Use reference transcript" : "Use sample text";
     get("sample-note").textContent = archived
-      ? "The recording is in Sinhala. Use the reference transcript to compare the same workflow with speech recognition skipped."
-      : "Audio mode reads this synthetic caller turn, then streams it to the selected recognizer.";
+      ? "The selected Sinhala recording is the caller’s first turn. Your mic stays off. To continue after the reply, use text or start a mic call."
+      : "This sample supplies the caller’s first turn and leaves your microphone off.";
     for (const name of [...configurations, "sample-text-action", "send", "verify", "correct", "replay-voice", "demo-account", "confirm-slot"]) {
       get(name).disabled = Boolean(active);
     }
     get("sample-audio").disabled = Boolean(active) || !canUseStt() || (!archived && !cloudVoiceForSample());
+    get("sample-stop").hidden = !active?.recording;
     get("mic").disabled = Boolean(active) || !canUseStt() || !navigator.mediaDevices?.getUserMedia;
     get("stop").hidden = !active?.liveCall;
     get("mic").hidden = Boolean(active?.liveCall);
@@ -256,13 +258,13 @@
     await speak(result.reply, run);
   }
 
-  async function operate(work, liveCall = false) {
+  async function operate(work, mode) {
     if (active) return;
     const controller = new AbortController();
-    const run = { controller, signal: controller.signal, config: settings(), liveCall };
+    const run = { controller, signal: controller.signal, config: settings(), liveCall: mode === "mic", recording: mode === "recording" };
     active = run;
     refreshControls();
-    if (liveCall) get("stop").focus();
+    if (run.liveCall) get("stop").focus();
     try { await work(run); }
     catch (error) { if (!run.signal.aborted) status(error.message); }
     finally {
@@ -320,18 +322,33 @@
       const demo = scenarios[scenario];
       const archived = Object.hasOwn(groups, scenario) ? recordings.find((entry) => entry.id === recording) : null;
       const inputLanguage = archived ? "si" : language;
+      const progress = get("sample-progress");
+      progress.value = 0;
+      get("sample-position").textContent = "";
+      get("sample-player").hidden = false;
+      status("Loading the caller audio…");
       run.context = new AudioContext();
       await run.context.resume();
-      status("Preparing sample audio…");
+      run.signal.throwIfAborted();
       const source = archived?.audio || bytes((await post("/api/bank-voice", {
         engine: cloudVoiceForSample(), language, text: demo.text[language], caller: true,
       }, run.signal)).audio).buffer;
       const audio = await prepareSample(run.context, source, run.signal);
+      run.signal.throwIfAborted();
+      run.sampleGain = run.context.createGain();
+      run.sampleGain.gain.value = Number(get("sample-volume").value) / 100;
+      run.sampleGain.connect(run.context.destination);
+      const update = (position, duration) => {
+        progress.value = Math.min(1, position / duration);
+        get("sample-position").textContent = `${audioTime(position)} / ${audioTime(duration)}`;
+      };
+      update(0, audio.recording.duration);
+      status("Connecting speech recognition…");
       let recognitionError;
       const turn = recognition(run, inputLanguage, run.signal, (message) => { recognitionError = message; });
       const client = await turn.client;
-      status("Playing and transcribing the sample…");
-      await playSample(run.context, audio, client, run.signal);
+      status("Playing caller audio. Microphone off.");
+      await playSample(run.context, audio, run.sampleGain, client, run.signal, update);
       run.signal.throwIfAborted();
       status("Waiting for the final transcript…");
       const ended = await client.end();
@@ -341,9 +358,9 @@
         get("message").value = get("raw").textContent;
         throw new Error(`${recognitionError || "No complete transcript returned."} Repeat the turn or review the text and use Send text.`);
       }
-      utterance("Caller", text, inputLanguage);
+      utterance(archived ? "Recorded caller" : "Sample caller", text, inputLanguage);
       await sendTurn(run, { transcript: text });
-    });
+    }, "recording");
   }
 
   async function hearCaller(run, port) {
@@ -415,7 +432,7 @@
           prompt = `${error.message || "Couldn’t process that."} Listening again…`;
         }
       }
-    }, true);
+    }, "mic");
   }
 
   function endCall() {
@@ -441,6 +458,7 @@
     get("message").value = "";
     get("verification").hidden = true;
     get("slot").hidden = true;
+    get("sample-player").hidden = true;
     get("demo-account").hidden = true;
     get("stt-trace").textContent = "Waiting for a turn.";
     get("intent-trace").textContent = "Waiting for a transcript.";
@@ -465,6 +483,14 @@
   get("sample-audio").addEventListener("click", () => {
     if (Object.hasOwn(groups, get("scenario").value)) reset();
     void playRecording();
+  });
+  get("sample-stop").addEventListener("click", () => {
+    if (!active?.recording) return;
+    active.controller.abort();
+    status("Playback stopped.");
+  });
+  get("sample-volume").addEventListener("input", () => {
+    if (active?.sampleGain) active.sampleGain.gain.value = Number(get("sample-volume").value) / 100;
   });
   get("mic").addEventListener("click", startCall);
   get("stop").addEventListener("click", endCall);

@@ -19,6 +19,13 @@
 .bank-sample, .bank-verification { background: #eaf0e4; border: 1px solid var(--line); border-radius: 9px; padding: 11px; }
 .bank-sample p, .bank-verification p { margin: 6px 0 9px; line-height: 1.48; }
 .bank-sample .bank-meta { margin-bottom: 0; }
+.bank-sample > .bank-actions { margin-top: 8px; }
+.bank-sample-player { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 9px; font-size: .85rem; }
+.bank-sample-player input { width: 6.5rem; accent-color: var(--green); }
+.bank-sample-player progress { flex: 1 1 5rem; accent-color: var(--green); }
+#bank-sample-position { color: var(--muted); font-variant-numeric: tabular-nums; }
+.bank-sample-transcript { margin-top: 9px; font-size: .88rem; }
+.bank-sample-transcript summary { cursor: pointer; font-weight: 650; }
 .bank-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
 .bank-button { padding: 7px 11px; min-height: 36px; border: 1px solid var(--line); border-radius: 7px; font-weight: 700; font-size: .87rem; color: var(--ink); }
 .bank-button:disabled { cursor: default; opacity: .55; }

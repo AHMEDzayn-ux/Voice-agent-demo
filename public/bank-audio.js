@@ -140,23 +140,34 @@
     sound.buffer = decoded;
     sound.connect(offline.destination);
     sound.start();
-    return offline.startRendering();
+    return { recording: decoded, recognition: await offline.startRendering() };
   }
 
-  async function playSample(context, audio, client, signal) {
-    const values = audio.getChannelData(0);
+  async function playSample(context, audio, gain, client, signal, progress) {
+    signal.throwIfAborted();
+    const values = audio.recognition.getChannelData(0);
     const pcm = Int16Array.from(values, (value) => Math.round(Math.max(-1, Math.min(1, value)) * 32767));
     const playback = context.createBufferSource();
-    playback.buffer = audio;
-    playback.connect(context.destination);
+    playback.buffer = audio.recording;
+    playback.connect(gain);
+    const stop = () => playback.stop();
     const started = performance.now();
     playback.start();
-    for (let offset = 0; offset < pcm.length; offset += 320) {
+    signal.addEventListener("abort", stop, { once: true });
+    try {
+      for (let offset = 0; offset < pcm.length; offset += 320) {
+        signal.throwIfAborted();
+        client.write(pcm.slice(offset, offset + 320).buffer);
+        if (offset % 3200 === 0) progress(offset / 16000, audio.recording.duration);
+        const next = Math.min(offset + 320, pcm.length) / 16;
+        const delay = next - (performance.now() - started);
+        if (delay > 0) await wait(delay);
+      }
       signal.throwIfAborted();
-      client.write(pcm.slice(offset, offset + 320).buffer);
-      const next = (offset + 320) / 16;
-      const delay = next - (performance.now() - started);
-      if (delay > 0) await wait(delay);
+      progress(audio.recording.duration, audio.recording.duration);
+    } finally {
+      signal.removeEventListener("abort", stop);
+      if (signal.aborted) playback.disconnect();
     }
   }
 

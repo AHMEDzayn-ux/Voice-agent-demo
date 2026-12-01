@@ -38,7 +38,9 @@ test("banking page exposes independent recognition and reply voice controls", ()
   assert.match(page, /id="bank-verify"[^>]*>Yes, that’s right/);
   assert.doesNotMatch(page, /Demo code|id="bank-code"/i);
   assert.match(page, /id="bank-demo-account"/);
-  assert.match(page, /id="bank-mic"[^>]*>Start call/);
+  assert.match(page, /id="bank-mic"[^>]*>Start mic call/);
+  assert.match(page, /id="bank-sample-progress"/);
+  assert.match(page, /id="bank-sample-volume"/);
   assert.match(page, /id="bank-stop"[^>]*>End call/);
   assert.doesNotMatch(page, /Finish turn/);
   assert.match(page, /bank-audio\.js[\s\S]*bank-agent\.js/);

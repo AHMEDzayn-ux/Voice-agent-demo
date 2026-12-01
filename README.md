@@ -18,9 +18,9 @@ Import this repository and deploy `main`. Use **Other** if Vercel asks for a fra
 
 ### Banking agent demo
 
-Choose a recognition provider and reply voice, then select **Start call**. The microphone detects pauses and resumes listening after the agent speaks. When the agent reads back a number, say “yes” or repeat the correct number. Say “yes” to accept an offered slot. Select **End call** to stop.
+Choose a recognition provider and reply voice, then select **Start mic call**. The microphone detects pauses and resumes listening after the agent speaks. When the agent reads back a number, say “yes” or repeat the correct number. Say “yes” to accept an offered slot. Select **End call** to stop.
 
-Open **Banking agent** and select a recorded call, recording version, recognition provider, and reply voice. The three Sinhala recordings are available in original or clean, telephone, telephone with fan noise, and telephone with office noise versions. **Use reference transcript** sends the supplied transcript directly to the same agent so you can compare it with the speech-recognition run.
+Open **Banking agent** and select a recorded call, recording version, recognition provider, and reply voice. The three Sinhala recordings are available in original or clean, telephone, telephone with fan noise, and telephone with office noise versions. **Play recording and run agent** plays the clip and sends it to recognition with the microphone off. The recording supplies the first caller turn. You can continue by text or start a mic call after the agent replies. **Use reference transcript** sends the supplied transcript directly to the agent.
 
 - **Fast urban** checks the missing card payment using demo NIC `942561235V` or bank account `0045889210`.
 - **Southern** looks up an internet outage ticket after the caller confirms account `0045889210`. The agent can offer a technician visit and confirm it in the demo session.
