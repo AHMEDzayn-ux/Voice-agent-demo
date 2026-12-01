@@ -109,6 +109,19 @@ test("recorded calls take separate verified paths and apply the spoken correctio
   const partial = (await turn(script.urban_fast.replace("942561234V", "94V"))).body;
   assert.equal(partial.confirmation, undefined);
   assert.equal(partial.tool.status, "Waiting for verification");
+
+  const azureAmount = (await turn(script.urban_fast.replace("28,550 ක", "28,000 පන්සිය පනහක්"))).body;
+  assert.equal(azureAmount.fields.amount, "28550");
+  const missingPhone = (await turn(script.upcountry_accent.replace("071 458 9920", "071 458").replace("11.00ට", "11 ට"))).body;
+  assert.equal(missingPhone.fields.deadline, "11:00");
+  const needsPhone = (await verify(missingPhone.session, "8642")).body;
+  assert.equal(needsPhone.tool.status, "Clarification needed");
+  const recovered = (await turn("Phone number 071 458 9920. Delivery before 11:00.", needsPhone.session)).body;
+  assert.equal(recovered.offer.time, "10:15");
+  const missingVisit = (await turn("My router is offline. Account number 0045889210. Can you send a technician?")).body;
+  const needsVisitTime = (await verify(missingVisit.session, "2468")).body;
+  assert.equal(needsVisitTime.tool.status, "Clarification needed");
+  assert.equal((await turn("Tomorrow at 10:30.", needsVisitTime.session)).body.offer.time, "10:30");
 });
 
 test("the bank agent verifies the spoken account before a lookup and keeps public queries available", async (t) => {

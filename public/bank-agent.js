@@ -41,6 +41,7 @@
   let lastReply;
   let replyUrl;
   let fallbackIdentity = sampleAccount;
+  let correctionText;
 
   const settings = () => Object.fromEntries(configurations.map((key) => [key, get(key).value]));
   const status = (message) => { get("status").textContent = message; };
@@ -97,15 +98,21 @@
     get("intent-trace").textContent = result.intent
       ? `${intentNames[result.intent]} · ${result.planner} · ${time(result.agentMs)}`
       : `${result.planner} · ${time(result.agentMs)}`;
-    if (result.fields) get("field-trace").textContent = [
-      result.fields?.account ? `Account ${result.fields.account}` : "",
-      result.fields?.amount ? `Amount LKR ${result.fields.amount}` : "",
-      result.fields?.nic ? `NIC ${result.fields.nic}` : "",
-      result.fields?.possibleNic ? `Possible NIC ${result.fields.possibleNic} · confirm separately` : "",
-      result.fields?.visitTime ? `Requested visit ${result.fields.visitTime}` : "",
-      result.fields?.deadline ? `Delivery before ${result.fields.deadline}` : "",
-      result.fields?.phone ? `Callback ${result.fields.phone}` : "",
-    ].filter(Boolean).join(" · ");
+    if (result.fields) {
+      const { account, amount, nic, possibleNic, visitTime, deadline, phone } = result.fields;
+      const verifiedAccount = result.verifiedKind === "account" ? result.verified : null;
+      const verifiedNic = result.verifiedKind?.endsWith("_nic") ? result.verified : null;
+      const identity = nic || verifiedNic ? `NIC ${nic || verifiedNic}` : account || verifiedAccount ? `Account ${account || verifiedAccount}` : "";
+      get("field-trace").textContent = [
+        identity || (result.intent === "prescription" ? "NIC missing"
+          : result.intent === "dispute" ? "Account or NIC missing"
+            : ["balance", "technician"].includes(result.intent) ? "Account missing" : ""),
+        possibleNic ? `Possible NIC ${possibleNic} · confirm separately` : "",
+        result.intent === "dispute" ? (amount ? `Amount LKR ${amount}` : "Amount missing") : "",
+        result.intent === "technician" ? (visitTime ? `Requested visit ${visitTime}` : "Requested time missing") : "",
+        result.intent === "prescription" ? `Callback ${phone || "missing"} · ${deadline ? `Delivery before ${deadline}` : "Deadline missing"}` : "",
+      ].filter(Boolean).join(" · ");
+    }
     get("tool-trace").textContent = [
       result.verified ? `Demo ${result.verifiedKind && result.verifiedKind !== "account" ? "NIC" : "account"} verified · ending ${result.verified.slice(-4)}` : "",
       result.tool ? `${tools[result.tool.name] || result.tool.name} · ${result.tool.status}. ${result.tool.result}` : "No database lookup required for this turn.",
@@ -170,10 +177,16 @@
     run.signal.throwIfAborted();
     session = result.session;
     get("verification").hidden = !result.confirmation;
-    get("demo-account").hidden = Boolean(result.confirmation || result.tool?.status !== "Waiting for verification");
+    const needsClarification = result.tool?.status === "Clarification needed";
+    correctionText = undefined;
+    if (needsClarification && run.config.scenario === "southern_accent" && result.intent === "technician") correctionText = "Tomorrow at 10:30.";
+    if (needsClarification && run.config.scenario === "upcountry_accent" && result.intent === "prescription") correctionText = "Phone number 071 458 9920. Delivery before 11:00.";
+    if (needsClarification && run.config.scenario === "urban_fast" && result.intent === "dispute") correctionText = "The amount is LKR 28,550.";
+    get("demo-account").hidden = Boolean(!correctionText && (result.confirmation || result.tool?.status !== "Waiting for verification"));
     fallbackIdentity = result.intent === "prescription" ? "196523401198"
       : result.intent === "dispute" && run.config.scenario === "urban_fast" ? "942561235V" : sampleAccount;
-    get("demo-account").textContent = fallbackIdentity === sampleAccount ? "Enter demo account" : "Enter demo NIC";
+    get("demo-account").textContent = correctionText ? "Use demo clarification"
+      : fallbackIdentity === sampleAccount ? "Enter demo account" : "Enter demo NIC";
     get("confirm-title").textContent = result.confirmationKind && result.confirmationKind !== "account" ? "Confirm the NIC" : "Confirm the account";
     get("slot").hidden = !result.offer;
     get("slot-label").textContent = result.offer ? `Tomorrow at ${result.offer.time}` : "";
@@ -300,6 +313,7 @@
     active = undefined;
     session = undefined;
     lastReply = undefined;
+    correctionText = undefined;
     clearVoice();
     get("log").replaceChildren();
     get("message").value = "";
@@ -346,8 +360,12 @@
     if (/^\d{4}$/.test(code)) void operate((run) => sendTurn(run, { demoCode: code }));
   });
   get("demo-account").addEventListener("click", () => {
+    if (correctionText) {
+      void textTurn(correctionText, "Demo clarification entered as text", "en");
+      return;
+    }
     const label = fallbackIdentity === sampleAccount ? "Account number" : "NIC";
-    void textTurn(`${label} ${fallbackIdentity}`, "Demo ID entered as text");
+    void textTurn(`${label} ${fallbackIdentity}`, "Demo ID entered as text", "en");
   });
   get("confirm-slot").addEventListener("click", () => operate((run) => sendTurn(run, { confirmSlot: true })));
   get("correct").addEventListener("click", () => {
