@@ -63,6 +63,15 @@ function extractedFields(intent, output, text) {
   }));
 }
 
+function recoverPayment(text) {
+  const normalized = normalizePaymentTranscript(text);
+  if (!/\b(?:payment|credit card|transaction|merchant)\b/iu.test(normalized)) return undefined;
+  const fields = extractedFields("payment_dispute", {}, text);
+  if (!(fields.amount_lkr || fields.nic || fields.nic_suffix)) return undefined;
+  const nicCandidate = fields.nic === null ? inferLegacyNic(text, true) : null;
+  return { transcript: normalized, fields, ...(nicCandidate ? { nicCandidate } : {}) };
+}
+
 module.exports = async function liveIntent(request, response) {
   response.setHeader("Cache-Control", "no-store");
   if (request.method !== "POST") {
@@ -92,19 +101,24 @@ module.exports = async function liveIntent(request, response) {
   const maxTokens = includeCleanup ? Math.min(4400, Math.max(700, Math.ceil(text.length * 1.5) + 320)) : includeFields ? 650 : 128;
   const order = includeCleanup ? ["google", "groq"] : ["groq", "google"];
   const configured = order.filter((provider) => provider === "groq" ? groqKey : googleKey);
-  let failure;
+  const failures = [];
   for (const provider of configured) {
     try {
       const payload = await predict(provider, { groqKey, googleKey, prompt, transcript, maxTokens, includeCleanup, includeFields, text });
       return response.status(200).json(payload);
     } catch (error) {
-      failure = error;
+      failures.push(error);
       if (!includeCleanup) break;
     }
   }
+  const failure = failures.at(-1);
+  const rateLimited = failures.every((error) => error.status === 429);
   const timedOut = failure?.name === "TimeoutError";
-  return response.status(timedOut ? 504 : 502).json({
-    error: timedOut ? "Intent classification timed out." : failure?.publicMessage || "Could not reach the intent classifier.",
+  const recovery = includeCleanup ? recoverPayment(text) : undefined;
+  return response.status(rateLimited ? 429 : timedOut ? 504 : 502).json({
+    error: rateLimited ? "The configured cleanup models are rate-limited (HTTP 429)."
+      : timedOut ? "Intent classification timed out." : failure?.publicMessage || "Could not reach the intent classifier.",
+    ...(recovery ? { recovery } : {}),
   });
 };
 
@@ -129,7 +143,7 @@ async function predict(provider, { groqKey, googleKey, prompt, transcript, maxTo
       body: JSON.stringify(body), signal: AbortSignal.timeout(includeCleanup ? 10000 : includeFields ? 7500 : 4500),
     });
     if (!result.ok) {
-      throw Object.assign(new Error(), { publicMessage: `Intent classifier returned HTTP ${result.status}.` });
+      throw Object.assign(new Error(), { status: result.status, publicMessage: `${model} returned HTTP ${result.status}.` });
     }
     const data = await result.json();
     const choice = data.choices?.[0];

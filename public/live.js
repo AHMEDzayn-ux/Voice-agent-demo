@@ -307,6 +307,7 @@
       : core.observe(run.events[provider], Infinity).raw;
     const result = run?.intent.results[provider];
     const fullText = result?.cleanedTranscript;
+    const recovery = result?.recovery;
     const canClean = canCleanReview(run, provider, raw);
     const fullMode = canClean && result?.cleanupRequested;
     const fullPending = fullMode && result.pending;
@@ -326,14 +327,14 @@
     cleanupButton.hidden = !canClean || Boolean(fullText);
     cleanupButton.disabled = Boolean(fullPending);
     cleanupButton.textContent = fullPending ? "Running cleanup…" : fullMode ? "Retry cleanup" : "Run full-call cleanup";
-    get("live-review-cleanup-mode").textContent = fullText ? "Full-call cleanup"
+    get("live-review-cleanup-mode").textContent = fullText ? `Full-call cleanup${result.model ? ` · ${result.model}` : ""}`
       : fullPending ? "Full-call cleanup in progress."
-        : fullMode ? `Full-call cleanup unavailable. ${result?.error || "The model did not return a usable transcription."}`
+        : fullMode ? `Full-call LLM unavailable. ${result?.error || "The model did not return a usable transcription."}${recovery ? " Showing rule-based recovery." : hasCleanup ? " Showing streaming cleanup." : ""}`
           : run?.llmEnabled && !run.digitDictation ? "Streaming chunk cleanup" : "";
     if (fullPending) missingCleanup = "Cleaning the full transcript…";
     const results = {
       raw,
-      llm: fullText || (hasCleanup ? fragments.map((part) => part.text).join(" ") : ""),
+      llm: fullText || recovery?.transcript || (hasCleanup ? fragments.map((part) => part.text).join(" ") : ""),
     };
     for (const [stage, text] of Object.entries(results)) {
       const id = `live-review-${stage}`;
@@ -342,26 +343,28 @@
       const ready = complete && (stage !== "llm" || !pending);
       readOutput(id, text, placeholder, ready ? reference : "");
       const label = text ? scoreLabel(reference, ready ? core.score(reference, text) : null, ready) : "";
-      const fallback = stage === "llm" && !fullText && text && fragments.some((part) => !part.corrected);
-      get(`${id}-score`).textContent = fallback ? `${label} · Includes provider text` : label;
+      const source = stage !== "llm" || fullText || !text ? ""
+        : recovery ? " · Rule-based recovery"
+          : fragments.some((part) => !part.corrected) ? " · Streaming cleanup includes provider text" : " · Streaming cleanup";
+      get(`${id}-score`).textContent = label + source;
     }
     renderNumberReview(run, provider, parts, complete);
-    const fields = result?.fields;
+    const fields = recovery?.fields || result?.fields;
     const keyFields = get("live-review-key-fields");
     const keys = ["amount_lkr", "payment_time", "nic", "nic_suffix"].filter((key) => Object.hasOwn(run?.intent.reference || {}, key));
     keyFields.hidden = !fields || !keys.length;
     keyFields.replaceChildren();
     if (fields) {
       for (const key of keys) {
-        const candidate = key === "nic" && fields.nic == null ? result.nicCandidate : null;
+        const candidate = key === "nic" && fields.nic == null ? recovery?.nicCandidate || result.nicCandidate : null;
         keyFields.append(make("dt", candidate ? "Possible full NIC" : fieldName(key)),
           make("dd", candidate ? `${candidate} · confirm with caller` : fieldValue(key, fields[key])));
       }
     }
-    get("live-resolved").hidden = !fields || !Object.keys(fields).length;
+    get("live-resolved").hidden = !result?.fields || !Object.keys(result.fields).length;
     get("live-resolved-fields").replaceChildren();
-    if (fields && Object.keys(fields).length) {
-      get("live-resolved-fields").append(fieldComparisons(run.intent.reference, fields));
+    if (result?.fields && Object.keys(result.fields).length) {
+      get("live-resolved-fields").append(fieldComparisons(run.intent.reference, result.fields));
     }
   }
 
@@ -477,10 +480,16 @@
 
     previous?.controller.abort();
     const controller = new AbortController();
-    const includeCleanup = final && (forceCleanup || run.llmEnabled) && !run.digitDictation;
+    const includeCleanup = final && forceCleanup && !run.digitDictation;
     const result = { text, final, controller, pending: true, cleanupRequested: includeCleanup,
       previews: final ? previews : previews + 1, time: now };
     if (!final) result.intent = previous?.intent;
+    if (includeCleanup && previous?.recovery) result.recovery = previous.recovery;
+    if (includeCleanup && previous?.final && previous.intent) {
+      result.intent = previous.intent;
+      result.fields = previous.fields;
+      result.nicCandidate = previous.nicCandidate;
+    }
     intent.results[provider] = result;
     renderIntent();
     if (final && reviewProvider.value === provider) renderReview();
@@ -493,10 +502,17 @@
       const data = await response.json().catch(() => ({}));
       if (response.ok && Object.hasOwn(intentLabels, data.intent)) {
         result.intent = data.intent;
+        result.model = data.model;
         if (final && data.fields && typeof data.fields === "object") result.fields = data.fields;
         if (final && typeof data.nicCandidate === "string" && /^\d{9}[VX]$/.test(data.nicCandidate)) result.nicCandidate = data.nicCandidate;
-        if (includeCleanup && typeof data.cleanedTranscript === "string") result.cleanedTranscript = data.cleanedTranscript;
-      } else result.error = data.error || "Intent classifier unavailable";
+        if (includeCleanup && typeof data.cleanedTranscript === "string") {
+          result.cleanedTranscript = data.cleanedTranscript;
+          result.recovery = undefined;
+        }
+      } else {
+        result.error = data.error || "Intent classifier unavailable";
+        if (includeCleanup && typeof data.recovery?.transcript === "string" && data.recovery.fields) result.recovery = data.recovery;
+      }
     } catch {
       if (!controller.signal.aborted) result.error = "Intent classifier unavailable";
     } finally {
@@ -773,11 +789,20 @@
     cancelIntent(run);
     run.intent.results = {};
     if (run.playback?.ended && text !== "Test ended.") {
-      for (const provider of Object.keys(states)) {
-        if (run.visibleProviders?.has(provider) && states[provider].status.textContent === "Complete") {
-          void classifyIntent(run, provider, true);
+      const available = Object.keys(states).filter((provider) =>
+        run.visibleProviders?.has(provider) && states[provider].status.textContent === "Complete");
+      const selectedProvider = reviewProvider.value;
+      const autoClean = run.llmEnabled && !run.digitDictation && available.includes(selectedProvider);
+      const scoreOthers = () => {
+        for (const provider of available) {
+          if (!run.intent.results[provider]?.final && !(autoClean && provider === selectedProvider)) {
+            void classifyIntent(run, provider, true);
+          }
         }
-      }
+      };
+      // Give the selected transcript the first model request before scoring the other providers.
+      if (autoClean) void classifyIntent(run, selectedProvider, true, true).finally(scoreOthers);
+      else scoreOthers();
     }
     renderIntent();
   }

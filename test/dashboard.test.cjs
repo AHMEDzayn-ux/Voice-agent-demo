@@ -381,7 +381,11 @@ test("an OpenAI credit error keeps the OpenAI row visible while other providers 
         const body = JSON.parse(options.body);
         intentRequests.push(body);
         if (body.includeCleanup && intentRequests.filter((request) => request.includeCleanup).length === 1) {
-          return { ok: false, json: async () => ({ error: "Test: model busy" }) };
+          return { ok: false, json: async () => ({
+            error: "Test: rate limited",
+            recovery: { transcript: "Rule-based version of provider speech.",
+              fields: { amount_lkr: "28550", nic: null, nic_suffix: "1235V" }, nicCandidate: "942561235V" },
+          }) };
         }
         return { ok: true, json: async () => ({
           intent: "payment_dispute", fields: { nic: null, nic_suffix: "1235V" },
@@ -418,7 +422,10 @@ test("an OpenAI credit error keeps the OpenAI row visible while other providers 
   await request;
   assert.equal(button.textContent, "Retry cleanup");
   assert.equal(button.disabled, false);
-  assert.match(nodes["live-review-cleanup-mode"].textContent, /Test: model busy/);
+  assert.match(nodes["live-review-cleanup-mode"].textContent, /Test: rate limited.*Showing rule-based recovery/);
+  assert.equal(transcriptText(nodes["live-review-llm"]), "Rule-based version of provider speech.");
+  assert.match(nodes["live-review-llm-score"].textContent, /Rule-based recovery/);
+  assert.match(nodes["live-review-key-fields"].textContent, /Amount \(LKR\)28550.*Corrected NIC ending1235V/);
   await button.callbacks.click();
   assert.equal(button.hidden, true);
   assert.equal(nodes["live-review-cleanup-mode"].textContent, "Full-call cleanup");
@@ -772,7 +779,7 @@ test("recording automatically streams to configured providers and shares identic
   assert.match(nodes["live-status"].textContent, /Playing and streaming/);
   assert.equal(transcriptText(nodes["live-review-raw"]), `${final} ${final} ${short}`);
   assert.equal(transcriptText(nodes["live-review-llm"]), `${final}. ${final}. ${short}.`);
-  assert.equal(nodes["live-review-llm-score"].textContent, "Score after complete output");
+  assert.equal(nodes["live-review-llm-score"].textContent, "Score after complete output · Streaming cleanup");
   assert.equal(nodes["number-review"].hidden, false);
   assert.equal(nodes["number-changes"].children.length, 2);
   const amountSelect = nodes["number-changes"].children[0].children[1];
@@ -814,6 +821,8 @@ test("recording automatically streams to configured providers and shares identic
   nodes["live-review-provider"].value = "azure";
   nodes["live-review-provider"].callbacks.change();
   assert.equal(transcriptText(nodes["live-review-raw"]), final);
+  assert.equal(nodes["live-review-run-cleanup"].textContent, "Run full-call cleanup");
+  await nodes["live-review-run-cleanup"].callbacks.click();
   assert.equal(transcriptText(nodes["live-review-llm"]), "Full-call transcription returned by the model.");
   const numberSelect = nodes["number-changes"].children[0].children[1];
   assert.deepEqual(numberSelect.children.map((option) => option.value), ["", "002552"]);
@@ -841,8 +850,11 @@ test("recording automatically streams to configured providers and shares identic
   nodes["live-stage"].value = "llm";
   nodes["live-stage"].callbacks.change();
   assert.notEqual(deepgramAccuracy.textContent, "WER 0.0% · CER 0.0%");
-  for (const panel of nodes["live-feeds"].children) {
+  for (const panel of [readyRows[0], readyRows[2]]) {
     assert.equal(panel.children[1].children[0].children[0].textContent, "Full-call transcription returned by the model.");
+  }
+  for (const panel of [readyRows[1], readyRows[3], readyRows[4]]) {
+    assert.equal(panel.children[1].children[0].children[0].textContent, `${final}.`);
   }
 });
 
@@ -867,6 +879,7 @@ test("intent endpoint keeps the expected label out of the model input and reject
       return { ok: false, status: 429 };
     }
     assert.equal(url, "https://api.groq.com/openai/v1/chat/completions");
+    if (output === null) return { ok: false, status: 429 };
     const { messages, response_format: responseFormat, max_completion_tokens: budget } = JSON.parse(options.body);
     assert.match(messages[0].content, /payment_dispute/);
     assert.match(messages[0].content, /internet_uses/);
@@ -913,6 +926,20 @@ test("intent endpoint keeps the expected label out of the model input and reject
   assert.equal(response.body.fields.nic, null);
   assert.equal(response.body.fields.nic_suffix, "1235V");
   assert.equal(response.body.nicCandidate, "942561235V");
+
+  transcript = "මගේ ක් රඩිට් කාඩ් එකෙන් රුපියල් 28,500ක් 50ක් deduct වෙලා හැබැයි merchant ට ගිහින් නෑ. මගේ එස නම්බ් එක 94 25යි 61යි 24යි v අ නෑ නැ සොරි අන්තිමට 12 35 වීන්න ඕනේ.";
+  request.body.text = transcript;
+  output = null;
+  await liveIntent(request, response);
+  assert.equal(response.code, 429);
+  assert.match(response.body.error, /rate-limited/);
+  assert.equal(response.body.intent, undefined);
+  assert.equal(response.body.cleanedTranscript, undefined);
+  assert.match(response.body.recovery.transcript, /credit card.*28,550/);
+  assert.equal(response.body.recovery.fields.amount_lkr, "28550");
+  assert.equal(response.body.recovery.fields.nic, null);
+  assert.equal(response.body.recovery.fields.nic_suffix, "1235V");
+  assert.equal(response.body.recovery.nicCandidate, "942561235V");
 });
 
 test("spoken NIC resolution applies a full restatement or a suffix correction without inventing missing digits", () => {
