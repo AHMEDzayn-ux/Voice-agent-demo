@@ -300,13 +300,17 @@ test("the model handles noisy audio checks in call context, then resumes the ser
   t.mock.method(globalThis, "fetch", async (_url, request) => {
     const body = JSON.parse(request.body);
     const input = JSON.parse(body.contents[0].parts[0].text);
-    const dialogue = body.generationConfig.responseJsonSchema.properties.action;
-    if (!dialogue) decisions.push(input);
-    const output = dialogue
+    const schema = body.generationConfig.responseJsonSchema.properties;
+    if (schema.intent) decisions.push(input);
+    const output = schema.action
       ? { action: input.candidate ? "confirm_number" : "repeat_readback", reply: "මට ඇහුණේ [NUMBER]. ඒක හරිද?" }
+      : !schema.intent
+        ? { reply: "ඔව්, ඔයා කියන දේ ඇහෙනවා." }
+      : input.transcript.includes("ගහනවද")
+        ? { intent: "conversation", reply: "ඔబව මට ඇසෙනවා." }
       : input.transcript.includes("ගිණුමේ ශේෂය")
         ? { intent: "balance", reply: "" }
-        : input.transcript.includes("ඇහෙනවද") || input.transcript.includes("ගහනවද") || input.transcript.includes("गाना")
+        : input.transcript.includes("ඇහෙනවද") || input.transcript.includes("गाना")
           ? { intent: "conversation", reply: "ඔව්, ඔයා කියන දේ ඇහෙනවා." }
           : { intent: "help", reply: "මට හරියට තේරුණේ නැහැ. ටිකක් විස්තර කරන්න පුළුවන්ද?" };
     return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(output) }] } }] }) };
