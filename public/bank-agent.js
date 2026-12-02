@@ -7,9 +7,9 @@
   const configurations = ["scenario", "recording", "language", "stt", "tts"];
   const names = { azure: "Azure Speech", gemini: "Gemini Live", deepgram: "Nova-3" };
   const intentNames = { balance: "Balance inquiry", dispute: "Missing card payment", hours: "Branch hours", lost_card: "Lost card",
-    technician: "Internet outage / technician visit", prescription: "Prescription status / delivery", help: "Help / clarification" };
+    technician: "Internet outage / technician visit", prescription: "Prescription status / delivery", conversation: "Conversation", help: "Help / clarification" };
   const dialogueNames = { clarify: "Ask for clarification", ask_missing_prefix: "Ask for the missing digits", offer_alternative: "Offer another way", wait: "Wait for the caller",
-    confirm_number: "Confirm number", repeat_readback: "Repeat readback" };
+    confirm_number: "Confirm number", repeat_readback: "Repeat readback", respond: "Conversational reply" };
   const tools = { get_balance: "Balance lookup", get_dispute_status: "Dispute lookup", get_branch_hours: "Branch-hours lookup",
     verify_demo_customer: "Number confirmation", get_outage_ticket: "Outage ticket lookup",
     get_prescription_delivery: "Prescription and delivery lookup", confirm_demo_slot: "Demo slot confirmation" };
@@ -236,7 +236,8 @@
 
   async function sendTurn(run, data) {
     status(data.confirmSlot ? "Confirming the slot…" : "Preparing the agent reply…");
-    const result = await post("/api/bank-agent", { language: run.config.language, session, ...data }, AbortSignal.any([run.signal, AbortSignal.timeout(12000)]));
+    const source = run.recording ? "recording" : run.liveCall ? "microphone" : "text";
+    const result = await post("/api/bank-agent", { language: run.config.language, session, source, ...data }, AbortSignal.any([run.signal, AbortSignal.timeout(12000)]));
     run.signal.throwIfAborted();
     session = result.session;
     if (run.liveCall && !run.recording && data.transcript) {

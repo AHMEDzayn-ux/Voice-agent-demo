@@ -254,8 +254,8 @@ test("the dialogue model uses previous context to choose a different move for th
   t.mock.method(globalThis, "fetch", async (_url, request) => {
     const body = JSON.parse(request.body);
     const input = JSON.parse(body.contents[0].parts[0].text);
-    let output = input.activeRequest ? "help" : "dispute";
-    if (body.generationConfig.responseJsonSchema) {
+    let output = JSON.stringify({ intent: input.activeRequest ? "help" : "dispute", reply: "" });
+    if (body.generationConfig.responseJsonSchema.properties.action) {
       context.push(input);
       let move;
       if (input.candidate) move = { action: "confirm_number", reply: "Is the number right?" };
@@ -287,6 +287,55 @@ test("the dialogue model uses previous context to choose a different move for th
   assert.equal(partial.dialogue.action, "ask_missing_prefix");
   assert.match(partial.reply, /first 5 digits/);
   assert.equal(partial.confirmation, undefined);
+});
+
+test("the model handles noisy audio checks in call context, then resumes the service request", async (t) => {
+  const oldKey = process.env.GOOGLE_API_KEY;
+  process.env.GOOGLE_API_KEY = "fixture";
+  t.after(() => {
+    if (oldKey === undefined) delete process.env.GOOGLE_API_KEY;
+    else process.env.GOOGLE_API_KEY = oldKey;
+  });
+  const decisions = [];
+  t.mock.method(globalThis, "fetch", async (_url, request) => {
+    const body = JSON.parse(request.body);
+    const input = JSON.parse(body.contents[0].parts[0].text);
+    const dialogue = body.generationConfig.responseJsonSchema.properties.action;
+    if (!dialogue) decisions.push(input);
+    const output = dialogue
+      ? { action: input.candidate ? "confirm_number" : "repeat_readback", reply: "මට ඇහුණේ [NUMBER]. ඒක හරිද?" }
+      : input.transcript.includes("ගිණුමේ ශේෂය")
+        ? { intent: "balance", reply: "" }
+        : input.transcript.includes("ඇහෙනවද") || input.transcript.includes("ගහනවද") || input.transcript.includes("गाना")
+          ? { intent: "conversation", reply: "ඔව්, ඔයා කියන දේ ඇහෙනවා." }
+          : { intent: "help", reply: "මට හරියට තේරුණේ නැහැ. ටිකක් විස්තර කරන්න පුළුවන්ද?" };
+    return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(output) }] } }] }) };
+  });
+  const turn = async (transcript, session) => (await call(bankAgent, { transcript, session, language: "si", source: "microphone" })).body;
+  const first = await turn("කථා කරන ගහනවද?");
+  const repeated = await turn("මං කතා කරන 1 ඇහෙනවද?", first.session);
+  const differentScript = await turn("कथा करने का गाना?", repeated.session);
+  for (const reply of [first, repeated, differentScript]) {
+    assert.equal(reply.intent, "conversation");
+    assert.equal(reply.dialogue.action, "respond");
+    assert.equal(reply.reply, "ඔව්, ඔයා කියන දේ ඇහෙනවා.");
+    assert.equal(reply.tool, undefined);
+  }
+  assert.equal(decisions[1].source, "microphone");
+  assert.equal(decisions[1].replyLanguage, "Sinhala");
+  assert.equal(decisions[1].previousCaller, "කථා කරන ගහනවද?");
+  assert.equal(decisions[1].previousReply, first.reply);
+  const request = await turn("මගේ ගිණුමේ ශේෂය බලන්න. Account number 0045889210.", differentScript.session);
+  assert.equal(request.confirmation, "0045889210");
+  const aside = await turn("මං කතා කරන 1 ඇහෙනවද?", request.session);
+  assert.equal(aside.intent, "conversation");
+  assert.equal(decisions.at(-1).activeRequest, "balance");
+  const reRead = await turn("ඔව්.", aside.session);
+  assert.equal(reRead.dialogue.action, "repeat_readback");
+  assert.equal(reRead.verified, undefined);
+  const lookup = await turn("ඔව්.", reRead.session);
+  assert.equal(lookup.tool.name, "get_balance");
+  assert.match(lookup.reply, /67,425/);
 });
 
 test("the live and agent pickers use the same twelve recorded fixtures", () => {
