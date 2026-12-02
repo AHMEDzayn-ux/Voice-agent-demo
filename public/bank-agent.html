@@ -39,7 +39,7 @@
     </section>
     <section class="bank-controls console" aria-label="Demo setup">
       <div class="bank-selects">
-        <div class="clip-select"><label for="bank-scenario">Scenario</label><select id="bank-scenario">
+        <div class="clip-select"><label for="bank-scenario">Caller source</label><select id="bank-scenario">
           <optgroup label="Recorded calls">
             <option value="urban_fast">Fast urban · missing card payment</option>
             <option value="southern_accent">Southern · internet outage</option>
@@ -50,6 +50,7 @@
             <option value="dispute">Missing payment · short sample</option>
             <option value="hours">Branch hours · general question</option>
           </optgroup>
+          <option value="microphone">Live microphone</option>
         </select></div>
         <div class="clip-select"><label for="bank-language">Reply language</label><select id="bank-language">
           <option value="si">Sinhala</option><option value="ta">Tamil</option><option value="en">English</option>
@@ -71,11 +72,11 @@
       <section id="bank-conversation-panel" class="bank-panel bank-conversation" aria-labelledby="bank-conversation-title">
         <header class="bank-section-header"><h2 id="bank-conversation-title">Conversation</h2><button type="button" id="bank-reset" class="bank-button bank-secondary">Reset demo</button></header>
         <div class="bank-call">
-          <button type="button" id="bank-mic" class="bank-button bank-primary">Start mic call</button>
+          <button type="button" id="bank-mic" class="bank-button bank-primary" hidden>Start mic call</button>
           <button type="button" id="bank-stop" class="bank-button bank-hangup" hidden>End call</button>
           <p id="bank-status" class="bank-meta" role="status">Ready.</p>
         </div>
-        <div class="bank-sample">
+        <div id="bank-sample" class="bank-sample">
           <strong id="bank-sample-title">Sample caller</strong>
           <div class="bank-actions">
             <button type="button" id="bank-sample-audio" class="bank-button bank-primary">Play sample and run agent</button>

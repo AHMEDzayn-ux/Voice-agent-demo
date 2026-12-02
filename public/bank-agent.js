@@ -49,7 +49,7 @@
   const status = (message) => { get("status").textContent = message; };
   const time = (ms) => ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
   const audioTime = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
-  const canUseStt = () => !available || available.includes(get("stt").value);
+  const canUseStt = () => Boolean(get("stt").value) && (!available || available.includes(get("stt").value));
   const cloudVoiceForSample = () => {
     const voice = get("tts").value;
     if (["azure", "gemini"].includes(voice) && (!available || available.includes(voice))) return voice;
@@ -60,6 +60,7 @@
     const { scenario, language } = settings();
     const demo = scenarios[scenario];
     const archived = Object.hasOwn(groups, scenario);
+    const microphone = scenario === "microphone";
     const picker = get("recording");
     if (archived && picker.dataset.scenario !== scenario) {
       picker.replaceChildren(...recordings.filter((entry) => entry.scenario === scenario)
@@ -67,22 +68,25 @@
       picker.dataset.scenario = scenario;
     }
     get("recording-controls").hidden = !archived;
-    get("sample-title").textContent = archived ? groups[scenario].label : demo.label;
+    get("sample").hidden = microphone;
+    get("sample-title").textContent = archived ? groups[scenario].label : demo?.label || "";
     get("sample-text").lang = archived ? "si" : labels[language];
-    get("sample-text").textContent = archived ? window.DEMO_REFERENCES[scenario] : demo.text[language];
+    get("sample-text").textContent = archived ? window.DEMO_REFERENCES[scenario] : demo?.text[language] || "";
     get("sample-audio").textContent = archived ? "Play recording and run agent" : "Play sample and run agent";
     get("sample-text-action").textContent = archived ? "Use reference transcript" : "Use sample text";
     get("sample-note").textContent = archived
-      ? "The selected Sinhala recording is the caller’s first turn. Your mic stays off. To continue after the reply, use text or start a mic call."
+      ? "The recording supplies the first caller turn with your mic off. Continue by text or microphone after the agent replies."
       : "This sample supplies the caller’s first turn and leaves your microphone off.";
     for (const name of [...configurations, "sample-text-action", "send", "verify", "correct", "replay-voice", "demo-account", "confirm-slot"]) {
       get(name).disabled = Boolean(active);
     }
-    get("sample-audio").disabled = Boolean(active) || !canUseStt() || (!archived && !cloudVoiceForSample());
+    get("sample-audio").disabled = Boolean(active) || microphone || (!archived && (!canUseStt() || !cloudVoiceForSample()));
     get("sample-stop").hidden = !active?.recording;
-    get("mic").disabled = Boolean(active) || !canUseStt() || !navigator.mediaDevices?.getUserMedia;
+    const offersMic = microphone || Boolean(session);
+    get("mic").disabled = !offersMic || Boolean(active) || !canUseStt() || !navigator.mediaDevices?.getUserMedia;
     get("stop").hidden = !active?.liveCall;
-    get("mic").hidden = Boolean(active?.liveCall);
+    get("mic").hidden = Boolean(active?.liveCall) || !offersMic;
+    get("mic").textContent = microphone ? "Start mic call" : "Continue on mic";
     get("conversation-panel").toggleAttribute("data-live-call", Boolean(active?.liveCall));
   }
 
@@ -326,6 +330,7 @@
       const { language, scenario, recording } = run.config;
       const demo = scenarios[scenario];
       const archived = Object.hasOwn(groups, scenario) ? recordings.find((entry) => entry.id === recording) : null;
+      if (!archived && !demo) throw new Error("Select a recording or generated sample.");
       const inputLanguage = archived ? "si" : language;
       const progress = get("sample-progress");
       progress.value = 0;
@@ -348,20 +353,53 @@
         get("sample-position").textContent = `${audioTime(position)} / ${audioTime(duration)}`;
       };
       update(0, audio.recording.duration);
-      status("Connecting speech recognition…");
-      let recognitionError;
-      const turn = recognition(run, inputLanguage, run.signal, (message) => { recognitionError = message; });
-      const client = await turn.client;
-      status("Playing caller audio. Microphone off.");
-      await playSample(run.context, audio, run.sampleGain, client, run.signal, update);
+      const buffer = [];
+      const controller = new AbortController();
+      const sttSignal = AbortSignal.any([run.signal, controller.signal]);
+      let client;
+      let recognitionError = canUseStt() ? "" : "No speech recognizer is configured.";
+      const failed = (message) => {
+        recognitionError = message;
+        buffer.length = 0;
+        if (!run.signal.aborted && progress.value < 1) status("Playing caller audio. Speech recognition is unavailable.");
+      };
+      const turn = recognitionError ? null : recognition(run, inputLanguage, sttSignal, failed);
+      const connectionDeadline = turn ? setTimeout(() => {
+        if (!client) controller.abort(new Error("Speech recognition took too long to connect."));
+      }, 14000) : undefined;
+      const connected = turn?.client.then((ready) => {
+        sttSignal.throwIfAborted();
+        client = ready;
+        for (const packet of buffer.splice(0)) client.write(packet);
+        if (progress.value < 1) status("Playing caller audio. Microphone off.");
+      }).catch((error) => failed(error.message || "Speech recognition could not connect."))
+        .finally(() => clearTimeout(connectionDeadline));
+      const feed = { write(packet) {
+        if (recognitionError) return;
+        if (client) client.write(packet);
+        else buffer.push(packet);
+      } };
+      status(recognitionError ? "Playing caller audio. Speech recognition is unavailable."
+        : "Playing caller audio. Connecting speech recognition…");
+      await playSample(run.context, audio, run.sampleGain, feed, run.signal, update);
       run.signal.throwIfAborted();
       status("Waiting for the final transcript…");
-      const ended = await client.end();
+      await connected;
       run.signal.throwIfAborted();
-      const text = turn.complete(archived?.conditionLabel);
+      let ended = false;
+      if (client && !recognitionError) {
+        const drainDeadline = setTimeout(() => {
+          failed("Speech recognition took too long to finish.");
+          controller.abort();
+        }, 12000);
+        try { ended = await client.end(); }
+        finally { clearTimeout(drainDeadline); }
+      }
+      run.signal.throwIfAborted();
+      const text = turn?.complete(archived?.conditionLabel);
       if (recognitionError || ended === false || !text) {
         get("message").value = get("raw").textContent;
-        throw new Error(`${recognitionError || "No complete transcript returned."} Repeat the turn or review the text and use Send text.`);
+        throw new Error(`Recording played. ${recognitionError || "No complete transcript returned."} Try another recognizer or use the reference text.`);
       }
       utterance(archived ? "Recorded caller" : "Sample caller", text, inputLanguage);
       await sendTurn(run, { transcript: text });
