@@ -72,16 +72,15 @@
     get("sample-title").textContent = archived ? groups[scenario].label : demo?.label || "";
     get("sample-text").lang = archived ? "si" : labels[language];
     get("sample-text").textContent = archived ? window.DEMO_REFERENCES[scenario] : demo?.text[language] || "";
-    get("sample-audio").textContent = archived ? "Play recording and run agent" : "Play sample and run agent";
+    get("sample-audio").textContent = archived ? "Start recorded call" : "Start sample call";
     get("sample-text-action").textContent = archived ? "Use reference transcript" : "Use sample text";
     get("sample-note").textContent = archived
-      ? "The recording supplies the first caller turn with your mic off. Continue by text or microphone after the agent replies."
-      : "This sample supplies the caller’s first turn and leaves your microphone off.";
+      ? "The recording plays first. After the agent speaks, your mic opens so you can answer aloud."
+      : "The sample plays first. After the agent speaks, your mic opens so you can answer aloud.";
     for (const name of [...configurations, "sample-text-action", "send", "verify", "correct", "replay-voice", "demo-account", "confirm-slot"]) {
       get(name).disabled = Boolean(active);
     }
     get("sample-audio").disabled = Boolean(active) || microphone || (!archived && (!canUseStt() || !cloudVoiceForSample()));
-    get("sample-stop").hidden = !active?.recording;
     const offersMic = microphone || Boolean(session);
     get("mic").disabled = !offersMic || Boolean(active) || !canUseStt() || !navigator.mediaDevices?.getUserMedia;
     get("stop").hidden = !active?.liveCall;
@@ -240,7 +239,7 @@
     const result = await post("/api/bank-agent", { language: run.config.language, session, ...data }, AbortSignal.any([run.signal, AbortSignal.timeout(12000)]));
     run.signal.throwIfAborted();
     session = result.session;
-    if (run.liveCall && data.transcript) {
+    if (run.liveCall && !run.recording && data.transcript) {
       get("raw").textContent = data.transcript;
       utterance("Caller", data.transcript, run.config.language);
     }
@@ -270,7 +269,8 @@
   async function operate(work, mode) {
     if (active) return;
     const controller = new AbortController();
-    const run = { controller, signal: controller.signal, config: settings(), liveCall: mode === "mic", recording: mode === "recording" };
+    const run = { controller, signal: controller.signal, config: settings(),
+      liveCall: mode === "mic" || mode === "recording", recording: mode === "recording" };
     active = run;
     refreshControls();
     if (run.liveCall) get("stop").focus();
@@ -279,7 +279,7 @@
     finally {
       controller.abort();
       run.stream?.getTracks().forEach((track) => track.stop());
-      for (const context of [run.context, run.playbackContext]) {
+      for (const context of new Set([run.context, run.playbackContext, run.microphoneContext])) {
         if (context && context.state !== "closed") void context.close().catch(() => {});
       }
       if (active === run) { active = undefined; refreshControls(); }
@@ -338,6 +338,8 @@
       get("sample-player").hidden = false;
       status("Loading the caller audio…");
       run.context = new AudioContext();
+      run.playbackContext = run.context;
+      prepareMicrophone(run);
       await run.context.resume();
       run.signal.throwIfAborted();
       const source = archived?.audio || bytes((await post("/api/bank-voice", {
@@ -401,8 +403,11 @@
         get("message").value = get("raw").textContent;
         throw new Error(`Recording played. ${recognitionError || "No complete transcript returned."} Try another recognizer or use the reference text.`);
       }
+      controller.abort();
       utterance(archived ? "Recorded caller" : "Sample caller", text, inputLanguage);
       await sendTurn(run, { transcript: text });
+      run.recording = false;
+      await listenToCall(run);
     }, "recording");
   }
 
@@ -441,40 +446,65 @@
     }
   }
 
+  function prepareMicrophone(run) {
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser cannot access a microphone. You can answer by text.");
+      const context = run.microphoneContext = new AudioContext({ sampleRate: 16000 });
+      if (context.sampleRate !== 16000) throw new Error("This browser cannot capture the required 16 kHz audio. You can answer by text.");
+      run.microphoneReady = Promise.all([context.resume(), context.audioWorklet.addModule("mic-pcm.js")]).then(() => null, (error) => error);
+    } catch (error) {
+      run.microphoneReady = Promise.resolve(error);
+    }
+  }
+
+  async function listenToCall(run) {
+    run.signal.throwIfAborted();
+    status("Opening the microphone…");
+    const preparationError = await run.microphoneReady;
+    run.signal.throwIfAborted();
+    if (preparationError) throw preparationError;
+    const context = run.microphoneContext;
+    try {
+      run.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    } catch (error) {
+      run.signal.throwIfAborted();
+      throw new Error(error.name === "NotAllowedError"
+        ? "Microphone access is blocked. You can answer by text or allow microphone access in your browser."
+        : "Could not open the microphone. You can answer by text.");
+    }
+    run.signal.throwIfAborted();
+    const worklet = new AudioWorkletNode(context, "benchmark-pcm");
+    const source = context.createMediaStreamSource(run.stream);
+    const silence = context.createGain();
+    silence.gain.value = 0;
+    for (const track of run.stream.getAudioTracks()) {
+      track.addEventListener("ended", () => { if (active === run) endCall(); }, { once: true });
+    }
+    source.connect(worklet).connect(silence).connect(context.destination);
+    let prompt = "Your turn. Listening…";
+    while (!run.signal.aborted) {
+      status(prompt);
+      prompt = "Your turn. Listening…";
+      try {
+        const text = await hearCaller(run, worklet.port);
+        if (text) await sendTurn(run, { transcript: text });
+        else prompt = "I didn’t catch that. Try saying it again…";
+      } catch (error) {
+        run.signal.throwIfAborted();
+        prompt = `${error.message || "Couldn’t process that."} Listening again…`;
+      }
+    }
+  }
+
   function startCall() {
     return operate(async (run) => {
       clearVoice();
-      status("Opening the microphone…");
-      run.context = new AudioContext({ sampleRate: 16000 });
-      if (["azure", "gemini"].includes(run.config.tts)) run.playbackContext = new AudioContext({ sampleRate: 24000 });
-      await Promise.all([run.context.resume(), run.playbackContext?.resume()]);
-      if (run.context.sampleRate !== 16000) throw new Error("This browser cannot capture the required 16 kHz audio.");
-      run.signal.throwIfAborted();
-      run.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
-      run.signal.throwIfAborted();
-      await run.context.audioWorklet.addModule("mic-pcm.js");
-      run.signal.throwIfAborted();
-      const worklet = new AudioWorkletNode(run.context, "benchmark-pcm");
-      const source = run.context.createMediaStreamSource(run.stream);
-      const silence = run.context.createGain();
-      silence.gain.value = 0;
-      for (const track of run.stream.getAudioTracks()) {
-        track.addEventListener("ended", () => { if (active === run) endCall(); }, { once: true });
+      prepareMicrophone(run);
+      if (["azure", "gemini"].includes(run.config.tts)) {
+        run.playbackContext = new AudioContext({ sampleRate: 24000 });
+        await run.playbackContext.resume();
       }
-      source.connect(worklet).connect(silence).connect(run.context.destination);
-      let prompt = "Call connected. Listening…";
-      while (!run.signal.aborted) {
-        status(prompt);
-        prompt = "Listening…";
-        try {
-          const text = await hearCaller(run, worklet.port);
-          if (text) await sendTurn(run, { transcript: text });
-          else prompt = "I didn’t catch that. Try saying it again…";
-        } catch (error) {
-          run.signal.throwIfAborted();
-          prompt = `${error.message || "Couldn’t process that."} Listening again…`;
-        }
-      }
+      await listenToCall(run);
     }, "mic");
   }
 
@@ -487,7 +517,7 @@
     clearVoice();
     status("Call ended.");
     refreshControls();
-    get("mic").focus();
+    (get("mic").hidden ? get("sample-audio") : get("mic")).focus();
   }
 
   function reset() {
@@ -526,11 +556,6 @@
   get("sample-audio").addEventListener("click", () => {
     if (Object.hasOwn(groups, get("scenario").value)) reset();
     void playRecording();
-  });
-  get("sample-stop").addEventListener("click", () => {
-    if (!active?.recording) return;
-    active.controller.abort();
-    status("Playback stopped.");
   });
   get("sample-volume").addEventListener("input", () => {
     if (active?.sampleGain) active.sampleGain.gain.value = Number(get("sample-volume").value) / 100;

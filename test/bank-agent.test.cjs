@@ -40,6 +40,8 @@ test("banking page exposes independent recognition and reply voice controls", ()
   assert.match(page, /id="bank-demo-account"/);
   assert.match(page, /value="microphone">Live microphone/);
   assert.match(page, /id="bank-mic"[^>]*hidden[^>]*>Start mic call/);
+  assert.match(page, /id="bank-sample-audio"[^>]*>Start recorded call/);
+  assert.doesNotMatch(page, /id="bank-sample-stop"/);
   assert.match(page, /id="bank-sample-progress"/);
   assert.match(page, /id="bank-sample-volume"/);
   assert.match(page, /id="bank-stop"[^>]*>End call/);
