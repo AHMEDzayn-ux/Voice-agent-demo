@@ -6,6 +6,7 @@
   const { groups, recordings } = window.RecordedScenarios;
   const configurations = ["scenario", "recording", "language", "stt", "tts"];
   const names = { azure: "Azure Speech", gemini: "Gemini Live", deepgram: "Nova-3" };
+  const voiceProviders = { "gemini-live": "gemini", azure: "azure", gemini: "gemini" };
   const intentNames = { balance: "Balance inquiry", dispute: "Missing card payment", hours: "Branch hours", lost_card: "Lost card",
     technician: "Internet outage / technician visit", prescription: "Prescription status / delivery", conversation: "Conversation", help: "Help / clarification" };
   const dialogueNames = { clarify: "Ask for clarification", ask_missing_prefix: "Ask for the missing digits", offer_alternative: "Offer another way", wait: "Wait for the caller",
@@ -53,7 +54,7 @@
   const cloudVoiceForSample = () => {
     const voice = get("tts").value;
     if (["azure", "gemini"].includes(voice) && (!available || available.includes(voice))) return voice;
-    return available?.includes("azure") ? "azure" : available?.includes("gemini") ? "gemini" : null;
+    return !available || available.includes("azure") ? "azure" : available.includes("gemini") ? "gemini" : null;
   };
 
   function refreshControls() {
@@ -507,7 +508,7 @@
     return operate(async (run) => {
       clearVoice();
       prepareMicrophone(run);
-      if (["azure", "gemini"].includes(run.config.tts)) {
+      if (Object.hasOwn(voiceProviders, run.config.tts)) {
         run.playbackContext = new AudioContext({ sampleRate: 24000 });
         await run.playbackContext.resume();
       }
@@ -601,7 +602,8 @@
       for (const kind of ["stt", "tts"]) {
         const select = get(kind);
         for (const option of select.options) {
-          if (Object.hasOwn(names, option.value)) option.disabled = !available.includes(option.value);
+          const provider = kind === "tts" ? voiceProviders[option.value] : option.value;
+          if (Object.hasOwn(names, provider)) option.disabled = !available.includes(provider);
         }
         if (select.selectedOptions[0]?.disabled) select.value = [...select.options].find((option) => !option.disabled)?.value || "";
       }

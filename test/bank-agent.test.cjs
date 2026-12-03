@@ -34,7 +34,9 @@ test("banking page exposes independent recognition and reply voice controls", ()
   const page = file("bank-agent.html");
   assert.match(file("index.html"), /href="bank-agent\.html">Banking agent/);
   assert.match(page, /id="bank-stt"[\s\S]*Gemini Live[\s\S]*Nova-3/);
+  assert.match(page, /id="bank-stt"[^>]*>\s*<option value="azure" selected>Azure Speech/);
   assert.match(page, /id="bank-tts"[\s\S]*Gemini Flash-Lite TTS[\s\S]*Device voice/);
+  assert.match(page, /id="bank-tts"[^>]*>\s*<option value="gemini-live" selected>Gemini Live/);
   assert.match(page, /id="bank-verify"[^>]*>Yes, that’s right/);
   assert.doesNotMatch(page, /Demo code|id="bank-code"/i);
   assert.match(page, /id="bank-demo-account"/);
@@ -547,4 +549,49 @@ test("cloud voice selection returns WAV and escapes Azure SSML", async (t) => {
   const gemini = await call(bankVoice, { engine: "gemini", language: "si", text: "ආයුබෝවන්" });
   assert.equal(gemini.code, 200);
   assert.deepEqual(Buffer.from(gemini.body.audio, "base64"), wav);
+});
+
+test("Gemini Live reads the agent reply and combines its PCM chunks into a 24 kHz WAV", async (t) => {
+  const prior = process.env.GOOGLE_API_KEY;
+  process.env.GOOGLE_API_KEY = "fixture-google";
+  t.after(() => { if (prior === undefined) delete process.env.GOOGLE_API_KEY; else process.env.GOOGLE_API_KEY = prior; });
+  let socket;
+  class LiveSocket extends EventTarget {
+    constructor(url, options) {
+      super();
+      assert.match(url, /\.BidiGenerateContent$/);
+      assert.equal(options.headers["x-goog-api-key"], "fixture-google");
+      socket = this;
+      this.sent = [];
+      queueMicrotask(() => this.dispatchEvent(new Event("open")));
+    }
+    message(value) {
+      const data = new TextEncoder().encode(JSON.stringify(value)).buffer;
+      this.dispatchEvent(new MessageEvent("message", { data }));
+    }
+    send(value) {
+      const request = JSON.parse(value);
+      this.sent.push(request);
+      queueMicrotask(() => {
+        if (request.setup) this.message({ setupComplete: {} });
+        else {
+          for (const data of ["AQI=", "AwQ="]) this.message({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: "audio/pcm;rate=24000", data } }] } } });
+          this.message({ serverContent: { turnComplete: true } });
+        }
+      });
+    }
+    close() { this.closed = true; }
+  }
+  t.mock.property(globalThis, "WebSocket", LiveSocket);
+  const text = "கிளை காலை 9 மணிக்குத் திறக்கும்.";
+  const result = await call(bankVoice, { engine: "gemini-live", language: "ta", text });
+  assert.equal(result.code, 200);
+  assert.equal(result.body.voice, "gemini-3.8-live · Kore");
+  assert.equal(socket.sent[0].setup.model, "models/gemini-3.8-live");
+  assert.match(socket.sent[0].setup.systemInstruction.parts[0].text, /in Tamil/);
+  assert.deepEqual(socket.sent[1], { realtimeInput: { text } });
+  const wav = Buffer.from(result.body.audio, "base64");
+  assert.equal(wav.readUInt32LE(24), 24000);
+  assert.deepEqual(wav.subarray(44), Buffer.from([1, 2, 3, 4]));
+  assert.equal(socket.closed, true);
 });
