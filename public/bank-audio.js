@@ -18,7 +18,67 @@
     return Uint8Array.from(atob(audio), (value) => value.charCodeAt(0));
   }
 
-  function listenForSpeech(port, signal, onStart, onPacket) {
+  function speechLevel(samples) {
+    let power = 0;
+    for (const sample of samples) power += sample * sample;
+    return Math.sqrt(power / samples.length) / 32768;
+  }
+
+  function createListeningCues(context, signal) {
+    const clips = [];
+    for (const name of ["hmm", "mm-hm"]) {
+      fetch(`assets/bank-listening-${name}.wav`, { signal })
+        .then((response) => response.ok ? response.arrayBuffer() : undefined)
+        .then(async (audio) => {
+          if (audio && !signal.aborted) clips.push(await context.decodeAudioData(audio));
+        })
+        .catch(() => {});
+    }
+
+    let playback;
+    let nextClip = 0;
+    let lastCue = -Infinity;
+    function stop() {
+      if (playback) playback.stop();
+      playback = undefined;
+    }
+    signal.addEventListener("abort", stop, { once: true });
+
+    return {
+      startTurn() {
+        let voiced = 0;
+        let quiet = 0;
+        let count = 0;
+        return (voice) => {
+          if (voice) voiced++;
+          quiet = voice ? 0 : quiet + 1;
+          if (signal.aborted || !clips.length || playback || count >= 2 || context.currentTime - lastCue < 12) return;
+          // Frames are 20 ms. Prefer a short pause, with a softer cue for uninterrupted speech.
+          const shortPause = quiet >= 7 && quiet <= 18 && voiced >= 120;
+          if (!shortPause && !(voice && voiced >= 250)) return;
+
+          const source = context.createBufferSource();
+          const gain = context.createGain();
+          source.buffer = clips[nextClip++ % clips.length];
+          gain.gain.value = shortPause ? 0.36 : 0.24;
+          source.connect(gain).connect(context.destination);
+          source.onended = () => {
+            source.disconnect();
+            gain.disconnect();
+            if (playback === source) playback = undefined;
+          };
+          source.start();
+          playback = source;
+          lastCue = context.currentTime;
+          count++;
+          voiced = 0;
+        };
+      },
+      stop,
+    };
+  }
+
+  function listenForSpeech(port, signal, onStart, onPacket, onVoice) {
     return new Promise((resolve, reject) => {
       if (signal.aborted) return reject(signal.reason);
       const leadIn = [];
@@ -36,10 +96,7 @@
       signal.addEventListener("abort", finish, { once: true });
       port.onmessage = ({ data }) => {
         if (!(data instanceof ArrayBuffer)) return;
-        let power = 0;
-        const samples = new Int16Array(data);
-        for (const sample of samples) power += sample * sample;
-        const rms = Math.sqrt(power / samples.length) / 32768;
+        const rms = speechLevel(new Int16Array(data));
         const voice = rms > Math.max(0.008, noise * 3);
         if (!speaking) {
           leadIn.push(data);
@@ -53,6 +110,7 @@
           return;
         }
         onPacket(data);
+        onVoice?.(voice);
         quiet = voice ? 0 : quiet + 1;
         if (++frames >= 2250 || quiet >= 58) finish();
       };
@@ -143,7 +201,7 @@
     return { recording: decoded, recognition: await offline.startRendering() };
   }
 
-  async function playSample(context, audio, gain, client, signal, progress) {
+  async function playSample(context, audio, gain, client, signal, progress, onVoice) {
     signal.throwIfAborted();
     const values = audio.recognition.getChannelData(0);
     const pcm = Int16Array.from(values, (value) => Math.round(Math.max(-1, Math.min(1, value)) * 32767));
@@ -152,12 +210,20 @@
     playback.connect(gain);
     const stop = () => playback.stop();
     const started = performance.now();
+    let noise = 0.002;
     playback.start();
     signal.addEventListener("abort", stop, { once: true });
     try {
       for (let offset = 0; offset < pcm.length; offset += 320) {
         signal.throwIfAborted();
-        client.write(pcm.slice(offset, offset + 320).buffer);
+        const frame = pcm.slice(offset, offset + 320);
+        client.write(frame.buffer);
+        if (onVoice) {
+          const rms = speechLevel(frame);
+          const voice = rms > Math.max(0.008, noise * 3);
+          if (!voice) noise = noise * 0.96 + rms * 0.04;
+          onVoice(voice);
+        }
         if (offset % 3200 === 0) progress(offset / 16000, audio.recording.duration);
         const next = Math.min(offset + 320, pcm.length) / 16;
         const delay = next - (performance.now() - started);
@@ -171,5 +237,5 @@
     }
   }
 
-  window.BankAudio = { post, bytes, openRecognizer, prepareSample, playSample, listenForSpeech, wait };
+  window.BankAudio = { post, bytes, openRecognizer, prepareSample, playSample, listenForSpeech, createListeningCues, wait };
 })();

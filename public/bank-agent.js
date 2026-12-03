@@ -2,7 +2,7 @@
 
 (() => {
   const get = (id) => document.getElementById(`bank-${id}`);
-  const { post, bytes, openRecognizer, prepareSample, playSample, listenForSpeech } = window.BankAudio;
+  const { post, bytes, openRecognizer, prepareSample, playSample, listenForSpeech, createListeningCues } = window.BankAudio;
   const { groups, recordings } = window.RecordedScenarios;
   const configurations = ["scenario", "recording", "language", "stt", "tts"];
   const names = { azure: "Azure Speech", gemini: "Gemini Live", deepgram: "Nova-3" };
@@ -340,6 +340,7 @@
       status("Loading the caller audio…");
       run.context = new AudioContext();
       run.playbackContext = run.context;
+      if (run.config.tts !== "none") run.cues = createListeningCues(run.context, run.signal);
       prepareMicrophone(run);
       await run.context.resume();
       run.signal.throwIfAborted();
@@ -384,7 +385,11 @@
       } };
       status(recognitionError ? "Playing caller audio. Speech recognition is unavailable."
         : "Playing caller audio. Connecting speech recognition…");
-      await playSample(run.context, audio, run.sampleGain, feed, run.signal, update);
+      try {
+        await playSample(run.context, audio, run.sampleGain, feed, run.signal, update, run.cues?.startTurn());
+      } finally {
+        run.cues?.stop();
+      }
       run.signal.throwIfAborted();
       status("Waiting for the final transcript…");
       await connected;
@@ -432,7 +437,7 @@
       }, (packet) => {
         if (client) client.write(packet);
         else buffered.push(packet);
-      });
+      }, run.cues?.startTurn()).finally(run.cues?.stop);
       status("Finishing recognition…");
       drainTimeout = setTimeout(() => controller.abort(new Error("Speech recognition took too long. Please repeat that.")), 10000);
       await connected;
@@ -465,6 +470,7 @@
     run.signal.throwIfAborted();
     if (preparationError) throw preparationError;
     const context = run.microphoneContext;
+    if (run.config.tts !== "none") run.cues ??= createListeningCues(run.playbackContext || context, run.signal);
     try {
       run.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
     } catch (error) {

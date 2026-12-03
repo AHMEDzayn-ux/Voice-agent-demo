@@ -82,6 +82,63 @@ test("microphone endpoint keeps short pauses and automatically ends on sustained
   assert.equal(port.onmessage, null);
 });
 
+test("listening cues acknowledge longer turns without holding or ending microphone audio", async () => {
+  const played = [];
+  const context = { window: {}, ArrayBuffer, Int16Array, fetch: async () => ({
+    ok: true, arrayBuffer: async () => new ArrayBuffer(1),
+  }) };
+  runInNewContext(readFileSync(publicFile("bank-audio.js"), "utf8"), context);
+  const { createListeningCues, listenForSpeech } = context.window.BankAudio;
+  const audio = {
+    currentTime: 0,
+    decodeAudioData: async (clip) => clip,
+    createGain: () => ({ gain: {}, connect() {}, disconnect() {} }),
+    createBufferSource() {
+      return {
+        connect(gain) { this.gain = gain; return gain; },
+        disconnect() {},
+        start() { played.push(this); },
+        stop() { this.stopped = true; this.onended(); },
+      };
+    },
+  };
+  const stop = new AbortController();
+  const cues = createListeningCues(audio, stop.signal);
+  await new Promise((ready) => setImmediate(ready));
+  const port = {};
+  const feed = (amplitude, count) => {
+    for (let frame = 0; frame < count; frame++) {
+      audio.currentTime += 0.02;
+      port.onmessage?.({ data: new Int16Array(320).fill(amplitude).buffer });
+    }
+  };
+  let sent = 0;
+  const listen = () => listenForSpeech(port, stop.signal, () => {}, () => sent++, cues.startTurn()).finally(cues.stop);
+  const shortTurn = listen();
+  feed(1000, 60);
+  feed(0, 58);
+  await shortTurn;
+  assert.equal(played.length, 0);
+
+  const longTurn = listen();
+  feed(1000, 130);
+  assert.equal(played.length, 0);
+  feed(0, 8);
+  assert.equal(played.length, 1);
+  const sentAtCue = sent;
+  feed(1000, 40);
+  assert.equal(sent - sentAtCue, 40);
+  assert.equal(typeof port.onmessage, "function");
+  played[0].onended();
+  feed(1000, 600);
+  assert.equal(played.length, 2);
+  assert.ok(played[1].gain.gain.value < played[0].gain.gain.value);
+  feed(0, 58);
+  await longTurn;
+  assert.equal(played[1].stopped, true);
+  assert.equal(port.onmessage, null);
+});
+
 test("a caller can confirm or correct a number and accept a slot by speaking", async (t) => {
   t.mock.method(globalThis, "fetch", async () => ({ ok: false, status: 429 }));
   const turn = async (transcript, session, language = "en") =>
