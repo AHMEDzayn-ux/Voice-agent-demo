@@ -10,10 +10,10 @@
   <link rel="stylesheet" href="bank-agent.css">
   <script src="live-wire.js" defer></script>
   <script src="live-azure.js" defer></script>
-  <script src="bank-audio.js?v=listening-cues" defer></script>
+  <script src="bank-audio.js?v=gemini-4-live" defer></script>
   <script src="assets/references.js" defer></script>
   <script src="recorded-scenarios.js" defer></script>
-  <script src="bank-agent.js?v=gemini-live-voice" defer></script>
+  <script src="bank-agent.js?v=gemini-4-live" defer></script>
 </head>
 <body>
   <header class="masthead">
@@ -56,10 +56,12 @@
           <option value="si">Sinhala</option><option value="ta">Tamil</option><option value="en">English</option>
         </select></div>
         <div class="clip-select"><label for="bank-stt">Recognition (STT)</label><select id="bank-stt">
-          <option value="azure" selected>Azure Speech</option><option value="gemini">Gemini Live</option><option value="deepgram">Deepgram Nova-3</option>
+          <option value="azure" selected>Azure Speech</option><option value="gemini">Gemini 3.8 Live</option>
+          <option value="gemini-4-live">Gemini 4 Live</option><option value="deepgram">Deepgram Nova-3</option>
         </select></div>
         <div class="clip-select"><label for="bank-tts">Reply voice (TTS)</label><select id="bank-tts">
-          <option value="gemini-live" selected>Gemini Live</option><option value="azure">Azure Neural</option><option value="gemini">Gemini Flash-Lite TTS</option>
+          <option value="gemini-live" selected>Gemini 3.8 Live</option><option value="gemini-4-live">Gemini 4 Live</option>
+          <option value="azure">Azure Neural</option><option value="gemini">Gemini Flash-Lite TTS</option>
           <option value="browser">Device voice</option><option value="none">Text only</option>
         </select></div>
       </div>
@@ -133,7 +135,7 @@
         </details>
       </aside>
     </div>
-    <p class="bank-meta bank-providers">Azure Speech is the default for recognition and Gemini Live is the default reply voice. Compare providers using the same caller turn. Device voices depend on the browser. <a href="https://learn.microsoft.com/en-us/azure/ai-services/speech-service/language-support">Azure language support</a> · <a href="https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/live-api/configure-language-voice">Gemini Live languages</a> · <a href="https://developers.deepgram.com/docs/models-languages-overview">Nova-3 languages</a></p>
+    <p class="bank-meta bank-providers">Azure Speech is the default for recognition and Gemini 3.8 Live is the default reply voice. Compare providers using the same caller turn. Device voices depend on the browser. <a href="https://learn.microsoft.com/en-us/azure/ai-services/speech-service/language-support">Azure language support</a> · <a href="https://aistudio.google.com/docs/models/gemini-4-live">Gemini 4 Live</a> · <a href="https://developers.deepgram.com/docs/models-languages-overview">Nova-3 languages</a></p>
   </main>
 </body>
 </html>

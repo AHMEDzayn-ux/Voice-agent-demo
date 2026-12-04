@@ -5,6 +5,7 @@ const voices = {
   ta: { locale: "ta-LK", voice: "ta-LK-SaranyaNeural", language: "Tamil" },
   en: { locale: "en-GB", voice: "en-GB-SoniaNeural", language: "English" },
 };
+const liveModels = { "gemini-live": "gemini-3.8-live", "gemini-4-live": "gemini-4-live" };
 const escapeXml = (text) => text.replace(/[<>&'"]/g, (character) =>
   ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[character]);
 
@@ -63,10 +64,9 @@ function liveWave(chunks, size) {
   return Buffer.concat([header, ...chunks], 44 + size).toString("base64");
 }
 
-async function geminiLive(text, language) {
+async function geminiLive(text, language, model) {
   const key = process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY;
   if (!key) throw new Error("Gemini Live is not configured.");
-  const model = "gemini-3.8-live";
   const voice = "Kore";
   const socket = new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent", {
     headers: { "x-goog-api-key": key },
@@ -120,15 +120,16 @@ module.exports = async function bankVoice(request, response) {
   }
   if (request.headers?.["sec-fetch-site"] === "cross-site") return response.status(403).json({ error: "Use the Banking agent page." });
   const { engine, language, text, caller = false } = request.body || {};
-  if (!["azure", "gemini", "gemini-live"].includes(engine) || !Object.hasOwn(voices, language) || typeof caller !== "boolean" ||
-    (engine === "gemini-live" && caller) ||
+  const liveModel = typeof engine === "string" && Object.hasOwn(liveModels, engine) ? liveModels[engine] : undefined;
+  if ((!liveModel && !["azure", "gemini"].includes(engine)) || !Object.hasOwn(voices, language) || typeof caller !== "boolean" ||
+    (liveModel && caller) ||
     typeof text !== "string" || !text.trim() || text.length > 650) {
     return response.status(400).json({ error: "Choose a voice and supply up to 650 characters of demo speech." });
   }
   try {
     const start = performance.now();
     const output = engine === "azure" ? await azure(text, language, caller)
-      : engine === "gemini-live" ? await geminiLive(text, language) : await gemini(text, caller);
+      : liveModel ? await geminiLive(text, language, liveModel) : await gemini(text, caller);
     if (Buffer.from(output.audio.slice(0, 24), "base64").toString("ascii", 0, 4) !== "RIFF") throw new Error("The voice provider did not return WAV audio.");
     return response.status(200).json({ ...output, ttsMs: Math.round(performance.now() - start) });
   } catch (error) {

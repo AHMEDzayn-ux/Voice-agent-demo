@@ -107,7 +107,8 @@ module.exports = async function liveSession(request, response) {
   if (azureConfigured) providers.push("azure");
   if (groqEnabled) providers.push("groq");
   if (request.method === "GET") return response.status(200).json({ providers });
-  const selected = request.body?.provider;
+  const requested = request.body?.provider;
+  const selected = requested === "gemini-4-live" ? "gemini" : requested;
   if (selected !== undefined && (!["azure", "gemini", "deepgram"].includes(selected) ||
     !["si", "ta", "en"].includes(request.body?.language))) {
     return response.status(400).json({ error: "Choose a supported recognizer and language." });
@@ -117,6 +118,7 @@ module.exports = async function liveSession(request, response) {
   const locale = { si: "si", ta: "ta-IN", en: "en-US" }[language];
   const liveSetup = selected === "gemini" ? {
     ...geminiSetup,
+    model: requested === "gemini-4-live" ? "models/gemini-4-live" : geminiSetup.model,
     systemInstruction: { parts: [{ text: "Transcribe the caller's speech verbatim, including code-switching, dictated digits, leading zeros, and spoken self-corrections. Do not answer the caller." }] },
     inputAudioTranscription: { languageCodes: [locale] },
     realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 850 } },

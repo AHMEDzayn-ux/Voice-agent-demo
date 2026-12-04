@@ -5,8 +5,8 @@
   const { post, bytes, openRecognizer, prepareSample, playSample, listenForSpeech, createListeningCues } = window.BankAudio;
   const { groups, recordings } = window.RecordedScenarios;
   const configurations = ["scenario", "recording", "language", "stt", "tts"];
-  const names = { azure: "Azure Speech", gemini: "Gemini Live", deepgram: "Nova-3" };
-  const voiceProviders = { "gemini-live": "gemini", azure: "azure", gemini: "gemini" };
+  const names = { azure: "Azure Speech", gemini: "Gemini 3.8 Live", "gemini-4-live": "Gemini 4 Live", deepgram: "Nova-3" };
+  const voiceProviders = { "gemini-live": "gemini", "gemini-4-live": "gemini", azure: "azure", gemini: "gemini" };
   const intentNames = { balance: "Balance inquiry", dispute: "Missing card payment", hours: "Branch hours", lost_card: "Lost card",
     technician: "Internet outage / technician visit", prescription: "Prescription status / delivery", conversation: "Conversation", help: "Help / clarification" };
   const dialogueNames = { clarify: "Ask for clarification", ask_missing_prefix: "Ask for the missing digits", offer_alternative: "Offer another way", wait: "Wait for the caller",
@@ -50,7 +50,8 @@
   const status = (message) => { get("status").textContent = message; };
   const time = (ms) => ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
   const audioTime = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
-  const canUseStt = () => Boolean(get("stt").value) && (!available || available.includes(get("stt").value));
+  const recognitionProvider = (value) => value === "gemini-4-live" ? "gemini" : value;
+  const canUseStt = () => Boolean(get("stt").value) && (!available || available.includes(recognitionProvider(get("stt").value)));
   const cloudVoiceForSample = () => {
     const voice = get("tts").value;
     if (["azure", "gemini"].includes(voice) && (!available || available.includes(voice))) return voice;
@@ -602,7 +603,7 @@
       for (const kind of ["stt", "tts"]) {
         const select = get(kind);
         for (const option of select.options) {
-          const provider = kind === "tts" ? voiceProviders[option.value] : option.value;
+          const provider = kind === "tts" ? voiceProviders[option.value] : recognitionProvider(option.value);
           if (Object.hasOwn(names, provider)) option.disabled = !available.includes(provider);
         }
         if (select.selectedOptions[0]?.disabled) select.value = [...select.options].find((option) => !option.disabled)?.value || "";

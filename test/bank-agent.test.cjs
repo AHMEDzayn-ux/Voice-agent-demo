@@ -33,10 +33,10 @@ test("banking page exposes independent recognition and reply voice controls", ()
   const file = (name) => readFileSync(join(__dirname, "../public", name), "utf8");
   const page = file("bank-agent.html");
   assert.match(file("index.html"), /href="bank-agent\.html">Banking agent/);
-  assert.match(page, /id="bank-stt"[\s\S]*Gemini Live[\s\S]*Nova-3/);
+  assert.match(page, /id="bank-stt"[\s\S]*Gemini 4 Live[\s\S]*Nova-3/);
   assert.match(page, /id="bank-stt"[^>]*>\s*<option value="azure" selected>Azure Speech/);
   assert.match(page, /id="bank-tts"[\s\S]*Gemini Flash-Lite TTS[\s\S]*Device voice/);
-  assert.match(page, /id="bank-tts"[^>]*>\s*<option value="gemini-live" selected>Gemini Live/);
+  assert.match(page, /id="bank-tts"[^>]*>\s*<option value="gemini-live" selected>Gemini 3\.8 Live[\s\S]*Gemini 4 Live/);
   assert.match(page, /id="bank-verify"[^>]*>Yes, that’s right/);
   assert.doesNotMatch(page, /Demo code|id="bank-code"/i);
   assert.match(page, /id="bank-demo-account"/);
@@ -523,8 +523,14 @@ test("only the selected STT connection is minted and Tamil is passed to Gemini L
   const result = await call(liveSession, { provider: "gemini", language: "ta" });
   assert.equal(result.code, 200);
   assert.equal(upstream.mock.callCount(), 1);
+  assert.equal(result.body.geminiSetup.model, "models/gemini-3.8-live");
   assert.deepEqual(result.body.tokens, { gemini: "auth_tokens/fixture" });
   assert.equal(result.body.azureSession, undefined);
+  const live4 = await call(liveSession, { provider: "gemini-4-live", language: "ta" });
+  assert.equal(live4.code, 200);
+  assert.equal(upstream.mock.callCount(), 2);
+  assert.equal(live4.body.geminiSetup.model, "models/gemini-4-live");
+  assert.deepEqual(JSON.parse(upstream.mock.calls[1].arguments[1].body).bidiGenerateContentSetup, live4.body.geminiSetup);
 });
 
 test("cloud voice selection returns WAV and escapes Azure SSML", async (t) => {
@@ -594,4 +600,8 @@ test("Gemini Live reads the agent reply and combines its PCM chunks into a 24 kH
   assert.equal(wav.readUInt32LE(24), 24000);
   assert.deepEqual(wav.subarray(44), Buffer.from([1, 2, 3, 4]));
   assert.equal(socket.closed, true);
+  const live4 = await call(bankVoice, { engine: "gemini-4-live", language: "ta", text });
+  assert.equal(live4.code, 200);
+  assert.equal(live4.body.voice, "gemini-4-live · Kore");
+  assert.equal(socket.sent[0].setup.model, "models/gemini-4-live");
 });

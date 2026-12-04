@@ -118,6 +118,7 @@
   }
 
   async function openRecognizer(provider, language, signal, onText, onError) {
+    const transport = provider === "gemini-4-live" ? "gemini" : provider;
     const sdk = provider === "azure" ? await azure.prepare() : null;
     const session = await post("/api/live-session", { provider, language }, signal);
     signal.throwIfAborted();
@@ -126,7 +127,7 @@
         signal, onText, onError, locale: speechLocale[language], silenceMs: 850,
       });
     }
-    const spec = wire.connection(provider, session.tokens?.[provider], session.geminiSetup, {
+    const spec = wire.connection(transport, session.tokens?.[transport], session.geminiSetup, {
       language: novaLanguage[language], endpointing: 850,
     });
     const socket = new WebSocket(spec.url, spec.protocols);
@@ -151,8 +152,8 @@
         let message;
         try { message = JSON.parse(typeof data === "string" ? data : new TextDecoder().decode(data)); }
         catch { return; }
-        if (provider === "gemini" && "setupComplete" in message) markReady();
-        for (const [, text, final] of wire.transcripts(provider, message, 0)) {
+        if (transport === "gemini" && "setupComplete" in message) markReady();
+        for (const [, text, final] of wire.transcripts(transport, message, 0)) {
           if (text.trim()) lastText = performance.now();
           onText(text, final);
         }
@@ -169,12 +170,12 @@
     });
     return {
       write(packet) {
-        if (socket.readyState === WebSocket.OPEN) socket.send(wire.audioPacket(provider, packet));
+        if (socket.readyState === WebSocket.OPEN) socket.send(wire.audioPacket(transport, packet));
       },
       async end() {
         ending = true;
         if (socket.readyState !== WebSocket.OPEN) return;
-        socket.send(wire.endPacket(provider));
+        socket.send(wire.endPacket(transport));
         if (provider === "deepgram") await Promise.race([drained, wait(5000)]);
         else {
           const start = performance.now();
