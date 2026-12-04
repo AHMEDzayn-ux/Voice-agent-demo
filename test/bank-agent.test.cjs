@@ -585,6 +585,7 @@ test("Gemini Live reads the agent reply and combines its PCM chunks into a 24 kH
         if (request.setup) this.message({ setupComplete: {} });
         else {
           for (const data of ["AQI=", "AwQ="]) this.message({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: "audio/pcm;rate=24000", data } }] } } });
+          for (const text of ["கிளை காலை ", "ஒன்பது மணிக்குத் திறக்கும்."]) this.message({ serverContent: { outputTranscription: { text } } });
           const done = () => this.message({ serverContent: { turnComplete: true } });
           if (streaming) finishTurn = done;
           else done();
@@ -599,8 +600,10 @@ test("Gemini Live reads the agent reply and combines its PCM chunks into a 24 kH
   assert.equal(result.code, 200);
   assert.equal(result.body.voice, "gemini-3.8-live · Kore");
   assert.equal(socket.sent[0].setup.model, "models/gemini-3.8-live");
+  assert.deepEqual(socket.sent[0].setup.outputAudioTranscription, {});
   assert.match(socket.sent[0].setup.systemInstruction.parts[0].text, /in Tamil/);
-  assert.deepEqual(socket.sent[1], { realtimeInput: { text } });
+  assert.ok(socket.sent[1].realtimeInput.text.endsWith(`<reply>${text}</reply>`));
+  assert.equal(result.body.spokenText, "கிளை காலை ஒன்பது மணிக்குத் திறக்கும்.");
   const wav = Buffer.from(result.body.audio, "base64");
   assert.equal(wav.readUInt32LE(24), 24000);
   assert.deepEqual(wav.subarray(44), Buffer.from([1, 2, 3, 4]));
@@ -622,7 +625,7 @@ test("Gemini Live reads the agent reply and combines its PCM chunks into a 24 kH
   assert.equal(socket.closed, undefined);
   finishTurn();
   await rendering;
-  assert.deepEqual(streamed.at(-1), { done: true });
+  assert.deepEqual(streamed.at(-1), { done: true, spokenText: "கிளை காலை ஒன்பது மணிக்குத் திறக்கும்." });
   assert.equal(socket.closed, true);
 });
 
@@ -647,7 +650,7 @@ test("live reply audio starts from partial PCM and completes after the final sam
   const play = browser.window.BankAudio.playVoiceStream(context, { engine: "gemini-live" }, new AbortController().signal, (voice) => {
     assert.equal(voice, "Gemini Live");
     reported = true;
-  }).then(() => { completed = true; });
+  }).then((spoken) => { assert.equal(spoken, "The spoken wording."); completed = true; });
   function send(value) { upstream.enqueue(new TextEncoder().encode(value)); }
   send('{"voice":"Gemini Live","audio":"AQ');
   send('ID"}\n');
@@ -655,7 +658,7 @@ test("live reply audio starts from partial PCM and completes after the final sam
   assert.equal(reported, true);
   assert.equal(completed, false);
   assert.equal(sources[0].node.buffer.samples[0], 513 / 32768);
-  send('{"audio":"BA=="}\n{"done":true}\n');
+  send('{"audio":"BA=="}\n{"done":true,"spokenText":"The spoken wording."}\n');
   upstream.close();
   await new Promise(setImmediate);
   assert.equal(completed, false);

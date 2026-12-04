@@ -43,6 +43,7 @@
       let pending = "";
       let complete = false;
       let voice;
+      let spokenText;
       let lowByte;
       let scheduledUntil = 0;
       let lastPlayback;
@@ -85,11 +86,15 @@
           if (message.error) throw new Error(message.error);
           if (message.voice) voice = message.voice;
           if (message.audio) enqueue(message.audio);
-          if (message.done) complete = true;
+          if (message.done) {
+            complete = true;
+            spokenText = message.spokenText;
+          }
         }
       }
       if (!complete || !lastPlayback) throw new Error("The voice stream ended before returning a complete reply.");
       await lastPlayback;
+      return spokenText;
     } finally {
       controller.abort();
       cancel();

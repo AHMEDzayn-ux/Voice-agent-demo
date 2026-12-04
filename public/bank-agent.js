@@ -102,6 +102,23 @@
     item.append(who, text);
     get("log").append(item);
     get("log").scrollTop = get("log").scrollHeight;
+    return text;
+  }
+
+  function showSpokenReply(turn, spoken, script) {
+    if (typeof spoken !== "string" || !spoken.trim()) return;
+    const words = (value) => value.normalize("NFC").toLowerCase().replace(/[\p{P}\s]/gu, "");
+    turn.textContent = spoken;
+    if (words(spoken) === words(script)) return;
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Planned reply";
+    const original = document.createElement("div");
+    original.textContent = script;
+    original.lang = turn.lang;
+    details.append(summary, original);
+    turn.after(details);
+    get("log").scrollTop = get("log").scrollHeight;
   }
 
   function showTrace(result) {
@@ -205,11 +222,10 @@
     try {
       const request = { text: reply, language, engine: tts };
       if (run.liveCall && tts !== "gemini") {
-        await playVoiceStream(run.playbackContext, request, run.signal, (voice, latency) => {
+        return await playVoiceStream(run.playbackContext, request, run.signal, (voice, latency) => {
           get("tts-trace").textContent = `${voice} · Audio start ${time(latency)}`;
           status("Agent speaking…");
         });
-        return;
       }
       const output = await post("/api/bank-voice", request, AbortSignal.any([run.signal, AbortSignal.timeout(15000)]));
       run.signal.throwIfAborted();
@@ -236,6 +252,7 @@
       await audio.play().catch(() => {
         if (!run.signal.aborted) status("Reply audio is ready. Press Play if the browser blocked autoplay.");
       });
+      return output.spokenText;
     } catch (error) {
       if (!run.signal.aborted) {
         get("tts-trace").textContent = `Text reply available. ${error.message}`;
@@ -271,10 +288,11 @@
     get("slot-label").textContent = result.offer ? `Tomorrow at ${result.offer.time}` : "";
     get("confirmation").textContent = result.confirmation ? [...result.confirmation].join(" ") : "";
     showTrace(result);
-    utterance("Agent", result.reply, run.config.language);
+    const replyLine = utterance("Agent", result.reply, run.config.language);
     lastReply = result.reply;
     if (!run.liveCall) status("Ready for the next turn.");
-    await speak(result.reply, run);
+    const spoken = await speak(result.reply, run);
+    if (!run.signal.aborted) showSpokenReply(replyLine, spoken, result.reply);
   }
 
   async function operate(work, mode) {
