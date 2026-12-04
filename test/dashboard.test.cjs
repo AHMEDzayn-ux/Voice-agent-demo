@@ -11,7 +11,7 @@ const liveSession = require("../api/live-session.js");
 const liveCleanup = require("../api/live-cleanup.js");
 const liveIntent = require("../api/live-intent.js");
 const { resolveSpokenNic, spokenNicSuffix, inferLegacyNic } = require("../lib/spoken-nic.js");
-const { spokenSplitRupees, normalizePaymentTranscript, hasApproximateHour } = require("../lib/payment-transcript.js");
+const { spokenSplitRupees, normalizePaymentTranscript, approximateHour, partialEmail } = require("../lib/payment-transcript.js");
 const { correctedVisitTime } = require("../lib/spoken-visit-time.js");
 const { readDictatedDigits } = require("../lib/dictated-digits.js");
 const groqTranscribe = require("../api/groq-transcribe.js");
@@ -409,6 +409,7 @@ test("an OpenAI credit error keeps the OpenAI row visible while other providers 
         return { ok: true, json: async () => ({
           intent: "payment_dispute", fields: { nic: null, nic_suffix: "1235V" },
           nicCandidate: body.includeCleanup ? "942561235V" : undefined,
+          fieldEvidence: { payment_time: "හවස හතරයි විතර", email: "නිමල් ජයසූරිය 88 gmail.com" },
           cleanedTranscript: body.includeCleanup ? cleaned : undefined,
         }) };
       }
@@ -450,7 +451,10 @@ test("an OpenAI credit error keeps the OpenAI row visible while other providers 
   assert.equal(nodes["live-review-cleanup-mode"].textContent, "Full-call cleanup");
   assert.equal(transcriptText(nodes["live-review-llm"]), cleaned);
   assert.match(nodes["live-review-key-fields"].textContent, /Possible full NIC942561235V · confirm with caller/);
-  assert.match(nodes["live-intent-rows"].children[0].textContent, /1\/7 fields correct.*Final NIC · Missing/);
+  assert.match(nodes["live-intent-rows"].children[0].textContent, /1\/7 fields correct.*Final NIC · Needs confirmation.*Possible: 942561235V/);
+  assert.match(nodes["live-resolved-fields"].textContent, /Final NIC · Needs confirmation.*Possible: 942561235V/);
+  assert.match(nodes["live-resolved-fields"].textContent, /Payment time · Minutes missing.*Heard: හවස හතරයි විතර/);
+  assert.match(nodes["live-resolved-fields"].textContent, /Email address · Needs confirmation.*Heard: නිමල් ජයසූරිය 88 gmail\.com/);
   assert.deepEqual(intentRequests.filter((entry) => entry.includeCleanup), [
     { text: raw, includeFields: true, includeCleanup: true },
     { text: raw, includeFields: true, includeCleanup: true },
@@ -945,14 +949,17 @@ test("intent endpoint keeps the expected label out of the model input and reject
   assert.equal(response.body.fields.other, undefined);
   assert.equal(response.body.nicCandidate, undefined);
 
-  transcript = "My payment was debited but the merchant never received it. NIC 94 25 61 24 V, sorry, the ending is 12 35 V.";
+  transcript = "My payment was debited but the merchant never received it. ඊයේ හවස හතරයි විතර. NIC 94 25 61 24 V, sorry, the ending is 12 35 V. මගේ email එක නිමල් ජයසූරිය 88 gmail.com.";
   request.body.text = transcript;
-  output = JSON.stringify({ intent: "payment_dispute", fields: { nic: "942561241235" }, cleanedTranscript: transcript });
+  output = JSON.stringify({ intent: "payment_dispute", fields: { nic: "942561241235", payment_time: "16:45" }, cleanedTranscript: transcript });
   await liveIntent(request, response);
   assert.equal(response.code, 200);
   assert.equal(response.body.fields.nic, null);
   assert.equal(response.body.fields.nic_suffix, "1235V");
   assert.equal(response.body.nicCandidate, "942561235V");
+  assert.equal(response.body.fields.payment_time, null);
+  assert.equal(response.body.fields.email, null);
+  assert.deepEqual(response.body.fieldEvidence, { payment_time: "හවස හතරයි විතර", email: "නිමල් ජයසූරිය 88 gmail.com" });
 
   transcript = "එකවුන්ට් නම්බර් එක 0245 889210. ටෙක්නිෂන් කෙනෙක් එවන්න පුළුවන් නම් හෙට උදේ 9:30 ට විතර ආ නැහැ නැහැ 10:30 ට විතර එන්න කියන්නකෝ.";
   request.body.text = transcript;
@@ -1010,8 +1017,10 @@ test("noisy Nova-3 output merges the split rupee amount and keeps the corrected 
   assert.equal(spokenSplitRupees("රුපියල් 28501ක් 50ක්"), null);
   assert.equal(spokenSplitRupees("28500ක් 50ක්"), null);
   assert.match(normalizePaymentTranscript(text), /credit card.*online payment.*28,550.*account එකෙන් deduct.*merchant/);
-  assert.equal(hasApproximateHour(text), true);
-  assert.equal(hasApproximateHour("ඊයේ හවස 4.45ට විතර"), false);
+  assert.equal(approximateHour(text), "හවස හතරයි විතර");
+  assert.equal(approximateHour("ඊයේ හවස 4.45ට විතර"), null);
+  assert.equal(partialEmail("මගේ ඉමේල් එක නිමල් ජයසූරිය 88 gmailල.com ඒක චෙක් කරන්න"), "නිමල් ජයසූරිය 88 gmailල.com");
+  assert.equal(partialEmail("මගේ ඊමේල් එක නිමල් ජයසූරිය 88 ජීමේල් ඩොට් කොම්"), "නිමල් ජයසූරිය 88 ජීමේල් ඩොට් කොම්");
   assert.equal(spokenNicSuffix(text, true), "1235V");
   assert.equal(resolveSpokenNic(text, "942561241235", true), null);
   assert.equal(inferLegacyNic(text, true), "942561235V");

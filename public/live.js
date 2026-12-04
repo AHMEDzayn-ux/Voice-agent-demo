@@ -342,24 +342,24 @@
       get(`${id}-score`).textContent = label + source;
     }
     renderNumberReview(run, provider, parts, complete);
-    const fields = recovery?.fields || result?.fields;
+    const fieldResult = recovery ?? result;
+    const fields = fieldResult?.fields;
     const keyFields = get("live-review-key-fields");
-    const keys = ["amount_lkr", "payment_time", "nic", "nic_suffix", "account", "corrected_visit_time", "phone", "delivery_before"]
+    const keys = ["amount_lkr", "payment_time", "nic", "nic_suffix", "email", "account", "corrected_visit_time", "phone", "delivery_before"]
       .filter((key) => Object.hasOwn(run?.intent.reference || {}, key));
     keyFields.hidden = !fields || !keys.length;
     keyFields.replaceChildren();
     if (fields) {
       for (const key of keys) {
-        const candidate = key === "nic" && fields.nic == null ? recovery?.nicCandidate || result.nicCandidate : null;
-        keyFields.append(make("dt", candidate ? "Possible full NIC" : fieldName(key)),
-          make("dd", candidate ? `${candidate} · confirm with caller` : fieldValue(key, fields[key])));
+        const evidence = partialField(key, fieldResult);
+        keyFields.append(make("dt", evidence?.label ?? fieldName(key)),
+          make("dd", evidence?.text ?? fieldValue(key, fields[key])));
       }
     }
-    get("live-resolved").hidden = !result?.fields || !Object.keys(result.fields).length;
+    const hasFields = Boolean(fields && Object.keys(fields).length);
+    get("live-resolved").hidden = !hasFields;
     get("live-resolved-fields").replaceChildren();
-    if (result?.fields && Object.keys(result.fields).length) {
-      get("live-resolved-fields").append(fieldComparisons(run.intent.reference, result.fields));
-    }
+    if (hasFields) get("live-resolved-fields").append(fieldComparisons(run.intent.reference, fieldResult));
   }
 
   function fieldName(key) {
@@ -376,14 +376,28 @@
     return normalizeSlot(key, value) === normalizeSlot(key, expected);
   }
 
-  function fieldComparisons(reference, fields) {
+  function partialField(key, result) {
+    if (result.fields[key] != null) return undefined;
+    if (key === "nic" && result.nicCandidate) {
+      return { label: "Possible full NIC", verdict: "Needs confirmation", text: `${result.nicCandidate} · confirm with caller` };
+    }
+    const observed = result.fieldEvidence?.[key];
+    if (!observed) return undefined;
+    if (key === "payment_time") return { label: fieldName(key), verdict: "Minutes missing", text: observed };
+    if (key === "email") return { label: fieldName(key), verdict: "Needs confirmation", text: `${observed} · spelling or separators unclear` };
+    return undefined;
+  }
+
+  function fieldComparisons(reference, result) {
     const list = make("dl", null, "slu-reference-list");
     for (const [key, expected] of Object.entries(reference)) {
       const item = make("div");
-      const actual = fields[key];
-      const verdict = actual == null ? "Missing" : slotMatches(key, actual, expected) ? "Match" : "Mismatch";
+      const actual = result.fields[key];
+      const evidence = partialField(key, result);
+      const verdict = evidence?.verdict ?? (actual == null ? "Missing" : slotMatches(key, actual, expected) ? "Match" : "Mismatch");
+      const valueLabel = evidence ? key === "nic" ? "Possible" : "Heard" : "Extracted";
       item.append(make("dt", `${fieldName(key)} · ${verdict}`),
-        make("dd", `Expected: ${fieldValue(key, expected)}`), make("dd", `Extracted: ${fieldValue(key, actual)}`));
+        make("dd", `Expected: ${fieldValue(key, expected)}`), make("dd", `${valueLabel}: ${evidence?.text ?? fieldValue(key, actual)}`));
       list.append(item);
     }
     return list;
@@ -449,7 +463,7 @@
           else run.intent.expanded.delete(provider);
         });
         const total = Object.entries(reference).filter(([key, value]) => slotMatches(key, result.fields[key], value)).length;
-        checks.append(make("summary", `${total}/${Object.keys(reference).length} fields correct`), fieldComparisons(reference, result.fields));
+        checks.append(make("summary", `${total}/${Object.keys(reference).length} fields correct`), fieldComparisons(reference, result));
         fieldCell.replaceChildren(checks);
       }
       row.append(fieldCell);
@@ -483,6 +497,7 @@
       result.intent = previous.intent;
       result.fields = previous.fields;
       result.nicCandidate = previous.nicCandidate;
+      result.fieldEvidence = previous.fieldEvidence;
     }
     intent.results[provider] = result;
     renderIntent();
@@ -497,8 +512,11 @@
       if (response.ok && Object.hasOwn(intentLabels, data.intent)) {
         result.intent = data.intent;
         result.model = data.model;
-        if (final && data.fields && typeof data.fields === "object") result.fields = data.fields;
-        if (final && typeof data.nicCandidate === "string" && /^\d{9}[VX]$/.test(data.nicCandidate)) result.nicCandidate = data.nicCandidate;
+        if (final && data.fields && typeof data.fields === "object") {
+          result.fields = data.fields;
+          result.nicCandidate = /^\d{9}[VX]$/.test(data.nicCandidate) ? data.nicCandidate : undefined;
+          result.fieldEvidence = data.fieldEvidence;
+        }
         if (includeCleanup && typeof data.cleanedTranscript === "string") {
           result.cleanedTranscript = data.cleanedTranscript;
           result.recovery = undefined;

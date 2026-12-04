@@ -2,7 +2,7 @@
 
 const { labels, slots, normalizeSlot } = require("../public/intent-labels.js");
 const { resolveSpokenNic, spokenNicSuffix, inferLegacyNic, validNic } = require("../lib/spoken-nic.js");
-const { spokenSplitRupees, normalizePaymentTranscript, hasApproximateHour } = require("../lib/payment-transcript.js");
+const { spokenSplitRupees, normalizePaymentTranscript, approximateHour, partialEmail } = require("../lib/payment-transcript.js");
 const { correctedVisitTime } = require("../lib/spoken-visit-time.js");
 
 const instruction = [
@@ -52,7 +52,7 @@ const exactPatterns = {
 function extractedFields(intent, output, text) {
   const payment = intent === "payment_dispute";
   return Object.fromEntries(Object.entries(slots[intent] || {}).map(([key, description]) => {
-    if (key === "payment_time" && hasApproximateHour(text)) return [key, null];
+    if (key === "payment_time" && approximateHour(text)) return [key, null];
     const normalized = normalizeSlot(key, output?.[key]);
     const value = key === "nic" ? resolveSpokenNic(text, normalized, payment)
       : key === "nic_suffix" ? spokenNicSuffix(text, payment) ?? normalized
@@ -65,13 +65,22 @@ function extractedFields(intent, output, text) {
   }));
 }
 
+function paymentEvidence(text, fields) {
+  const nicCandidate = fields.nic === null ? inferLegacyNic(text, true) : null;
+  const time = fields.payment_time === null ? approximateHour(text) : null;
+  const email = fields.email === null ? partialEmail(text) : null;
+  return {
+    ...(nicCandidate ? { nicCandidate } : {}),
+    ...(time || email ? { fieldEvidence: { ...(time ? { payment_time: time } : {}), ...(email ? { email } : {}) } } : {}),
+  };
+}
+
 function recoverPayment(text) {
   const normalized = normalizePaymentTranscript(text);
   if (!/\b(?:payment|credit card|transaction|merchant)\b/iu.test(normalized)) return undefined;
   const fields = extractedFields("payment_dispute", {}, text);
   if (!(fields.amount_lkr || fields.nic || fields.nic_suffix)) return undefined;
-  const nicCandidate = fields.nic === null ? inferLegacyNic(text, true) : null;
-  return { transcript: normalized, fields, ...(nicCandidate ? { nicCandidate } : {}) };
+  return { transcript: normalized, fields, ...paymentEvidence(text, fields) };
 }
 
 module.exports = async function liveIntent(request, response) {
@@ -167,10 +176,7 @@ async function predict(provider, { groqKey, googleKey, prompt, transcript, maxTo
     const payload = { intent, model };
     if (includeFields) {
       payload.fields = extractedFields(intent, parsed.fields, text);
-      if (intent === "payment_dispute" && payload.fields.nic === null) {
-        const candidate = inferLegacyNic(text, true);
-        if (candidate) payload.nicCandidate = candidate;
-      }
+      if (intent === "payment_dispute") Object.assign(payload, paymentEvidence(text, payload.fields));
     }
     if (includeCleanup) {
       const cleaned = checkedTranscript(text, parsed.cleanedTranscript);
