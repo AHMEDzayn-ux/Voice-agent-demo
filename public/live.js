@@ -8,6 +8,7 @@
   const providers = {
     deepgram: { name: "Deepgram", model: "Nova-3" },
     gemini: { name: "Google", model: "Gemini 3.8 Live" },
+    "gemini-4-live": { name: "Google", model: "Gemini 4 Live" },
     azure: { name: "Microsoft", model: "Azure Speech" },
     openai: { name: "OpenAI", model: "GPT Live Transcribe" },
     groq: { name: "Groq · 4 s chunks", model: "Whisper Large v3" },
@@ -965,7 +966,7 @@
         if (current !== run || run.sealed.has(provider)) return;
         try {
           const message = JSON.parse(typeof data === "string" ? data : new TextDecoder().decode(data));
-          if (provider === "gemini" && "setupComplete" in message) ready();
+          if (spec.setup && provider !== "openai" && "setupComplete" in message) ready();
           if (provider === "openai") {
             if (message.type === "session.updated") ready();
             if (message.type === "error") {
@@ -1176,7 +1177,8 @@
       }
       if (current !== run) return;
       get("live-status").textContent = "Opening provider streams…";
-      const options = { method: "POST", signal: run.controller.signal, cache: "no-store" };
+      const options = { method: "POST", signal: run.controller.signal, cache: "no-store",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ compareGemini4: true }) };
       const response = await fetch("/api/live-session", options);
       const payload = await response.json().catch(() => ({}));
       if (!response.ok && !payload.errors) {
@@ -1190,7 +1192,7 @@
         run.groq = { buffer: new Uint8Array(groqChunkBytes), length: 0, tail: Promise.resolve() };
         states.groq.status.textContent = "Streaming";
       }
-      const setup = { gemini: payload.geminiSetup, openai: payload.openaiSetup };
+      const setup = { gemini: payload.geminiSetup, "gemini-4-live": payload.gemini4Setup, openai: payload.openaiSetup };
       const connections = Object.entries(payload.tokens || {}).map(([provider, token]) => connect(run, provider, token, setup[provider]));
       if (payload.azureSession) connections.push(connectAzure(run, payload.azureSession));
       await Promise.all(connections);
@@ -1199,6 +1201,7 @@
       if (run.groq) activeProviders.push("groq");
       if (run.azure?.active) activeProviders.push("azure");
       const requested = [...defaultFeeds, ...Object.keys(payload.tokens || {})];
+      if (payload.errors?.["gemini-4-live"]) requested.push("gemini-4-live");
       if (run.groq) requested.push("groq");
       if (payload.azureSession || payload.errors?.azure) requested.push("azure");
       run.requestedProviders = [...new Set(requested)];

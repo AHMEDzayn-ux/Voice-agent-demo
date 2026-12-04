@@ -1,6 +1,6 @@
 # Sinhala STT for live calls
 
-A benchmark demo for Sinhala call-center speech recognition. Live test compares Deepgram Nova‑3, Gemini 3.8 Live, OpenAI GPT Live Transcribe, and optional Azure Speech and Groq Whisper.
+A benchmark demo for Sinhala call-center speech recognition. Live test compares Deepgram Nova‑3, Gemini 3.8 Live, Gemini 4 Live, OpenAI GPT Live Transcribe, and optional Azure Speech and Groq Whisper.
 
 ## Present the demo
 

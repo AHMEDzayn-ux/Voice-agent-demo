@@ -12,6 +12,7 @@ const geminiSetup = {
   inputAudioTranscription: { languageCodes: ["si"] },
   realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 400 } },
 };
+const gemini4Setup = { ...geminiSetup, model: "models/gemini-4-live" };
 
 const openaiSetup = {
   type: "transcription",
@@ -106,7 +107,10 @@ module.exports = async function liveSession(request, response) {
   const providers = Object.keys(keys).filter((name) => keys[name]);
   if (azureConfigured) providers.push("azure");
   if (groqEnabled) providers.push("groq");
-  if (request.method === "GET") return response.status(200).json({ providers });
+  if (request.method === "GET") {
+    if (keys.gemini) providers.push("gemini-4-live");
+    return response.status(200).json({ providers });
+  }
   const requested = request.body?.provider;
   const selected = requested === "gemini-4-live" ? "gemini" : requested;
   if (selected !== undefined && (!["azure", "gemini", "deepgram"].includes(selected) ||
@@ -117,8 +121,7 @@ module.exports = async function liveSession(request, response) {
   const language = request.body?.language;
   const locale = { si: "si", ta: "ta-IN", en: "en-US" }[language];
   const liveSetup = selected === "gemini" ? {
-    ...geminiSetup,
-    model: requested === "gemini-4-live" ? "models/gemini-4-live" : geminiSetup.model,
+    ...(requested === "gemini-4-live" ? gemini4Setup : geminiSetup),
     systemInstruction: { parts: [{ text: "Transcribe the caller's speech verbatim, including code-switching, dictated digits, leading zeros, and spoken self-corrections. Do not answer the caller." }] },
     inputAudioTranscription: { languageCodes: [locale] },
     realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 850 } },
@@ -126,13 +129,18 @@ module.exports = async function liveSession(request, response) {
   if (!providers.length && !azureKey) {
     return response.status(503).json({ error: "Configure a provider API key in Vercel to start live tests." });
   }
-  const [result, azure] = await Promise.all([
+  const compareGemini4 = !selected && request.body?.compareGemini4 === true && Boolean(keys.gemini);
+  const [result, azure, comparison] = await Promise.all([
     mintTokens(selected ? { [selected]: keys[selected] } : keys, liveSetup),
     azureConfigured && (!selected || selected === "azure") ? mintAzureToken(azureKey, azureRegion) : undefined,
+    compareGemini4 ? mintTokens({ gemini: keys.gemini }, gemini4Setup) : undefined,
   ]);
+  if (comparison?.tokens.gemini) result.tokens["gemini-4-live"] = comparison.tokens.gemini;
+  if (comparison?.errors.gemini) result.errors["gemini-4-live"] = comparison.errors.gemini;
   if (azureKey && (!selected || selected === "azure") && !azure?.session) {
     result.errors.azure = azure?.error || "Set AZURE_SPEECH_KEY and AZURE_SPEECH_REGION in Vercel.";
   }
   const available = Object.keys(result.tokens).length || (!selected && groqEnabled) || azure?.session;
-  return response.status(available ? 200 : providers.length ? 502 : 503).json({ ...result, geminiSetup: liveSetup, openaiSetup, groqEnabled: !selected && groqEnabled, azureSession: azure?.session });
+  return response.status(available ? 200 : providers.length ? 502 : 503).json({ ...result, geminiSetup: liveSetup,
+    gemini4Setup: compareGemini4 ? gemini4Setup : undefined, openaiSetup, groqEnabled: !selected && groqEnabled, azureSession: azure?.session });
 };

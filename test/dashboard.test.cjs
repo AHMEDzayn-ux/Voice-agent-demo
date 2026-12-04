@@ -510,7 +510,7 @@ test("microphone worklet produces 20 ms PCM packets and flushes its tail", () =>
 });
 
 test("recording automatically streams to configured providers and shares identical cleanup while it plays", async () => {
-  const sent = { deepgram: [], gemini: [], openai: [], azure: [] };
+  const sent = { deepgram: [], gemini: [], "gemini-4-live": [], openai: [], azure: [] };
   const final = "\u0dc3\u0dd2 fiber package 2048 account number එක 022552";
   const spokenAccount = final.replace("022552", "බිංදු දෙකයි විසි පහයි පනස් දෙක");
   const short = "\u0dc4\u0dbb\u0dd2";
@@ -572,7 +572,10 @@ test("recording automatically streams to configured providers and shares identic
         return;
       }
       if (message?.setup) {
-        completeGeminiSetup = () => this.emit({ setupComplete: {} });
+        if (message.setup.model === "models/gemini-4-live") {
+          this.provider = "gemini-4-live";
+          this.emit({ setupComplete: {} });
+        } else completeGeminiSetup = () => this.emit({ setupComplete: {} });
         return;
       }
       if (message?.type === "KeepAlive") {
@@ -667,7 +670,7 @@ test("recording automatically streams to configured providers and shares identic
     performance: { now: () => wallTime },
     async fetch(url, options) {
       if (url === "/api/live-session" && options.method === "GET") {
-        return { ok: true, json: async () => ({ providers: ["deepgram", "gemini", "openai", "azure", "groq"] }) };
+        return { ok: true, json: async () => ({ providers: ["deepgram", "gemini", "gemini-4-live", "openai", "azure", "groq"] }) };
       }
       requested.push(url);
       if (url === audio) return { ok: true, arrayBuffer: () => new Blob([fs.readFileSync(path.join(site, audio))]).arrayBuffer() };
@@ -692,10 +695,11 @@ test("recording automatically streams to configured providers and shares identic
       }
       assert.equal(url, "/api/live-session");
       assert.equal(options.method, "POST");
-      assert.equal(options.body, undefined);
+      assert.deepEqual(JSON.parse(options.body), { compareGemini4: true });
       return { ok: true, json: async () => ({
-        tokens: { deepgram: "ephemeral-test", gemini: "auth_tokens/test", openai: "ek_test" },
+        tokens: { deepgram: "ephemeral-test", gemini: "auth_tokens/test", "gemini-4-live": "auth_tokens/test-4", openai: "ek_test" },
         geminiSetup: { model: "models/gemini-3.8-live" },
+        gemini4Setup: { model: "models/gemini-4-live" },
         openaiSetup: { type: "transcription" },
         groqEnabled: true,
         azureSession: { token: "azure-session-fixture", region: "southeastasia" },
@@ -717,7 +721,7 @@ test("recording automatically streams to configured providers and shares identic
   assert.deepEqual(requested, []);
   await new Promise(setImmediate);
   const readyRows = nodes["live-feeds"].children.filter((panel) => !panel.hidden);
-  assert.deepEqual(readyRows.map((panel) => panel.className.split(" ").at(-1)), ["deepgram", "gemini", "azure", "openai", "groq"]);
+  assert.deepEqual(readyRows.map((panel) => panel.className.split(" ").at(-1)), ["deepgram", "gemini", "gemini-4-live", "azure", "openai", "groq"]);
   assert.match(readyRows.at(-1).children[0].children[0].children[0].textContent, /4 s chunks/);
   nodes["live-llm"].checked = true;
   nodes["live-review"].open = true;
@@ -744,8 +748,8 @@ test("recording automatically streams to configured providers and shares identic
   assert.equal(nodes["live-progress"].hidden, false);
   assert.equal(nodes["live-progress"].max, 0.04);
   assert.ok(nodes["live-feeds"].children.every((panel) => !panel.hidden));
-  assert.equal(readyRows[3].children[1].hidden, false);
-  assert.equal(readyRows[3].children[2].hidden, false);
+  assert.equal(readyRows[4].children[1].hidden, false);
+  assert.equal(readyRows[4].children[2].hidden, false);
   for (const panel of nodes["live-feeds"].children.filter((entry) => !entry.className.endsWith("groq"))) {
     const [transcript, timing] = panel.children[1].children;
     assert.equal(transcript.children[0].textContent, "\u0dc3");
@@ -759,6 +763,7 @@ test("recording automatically streams to configured providers and shares identic
   clocks.shift().callback();
   assert.equal(sent.deepgram.length, 2);
   assert.deepEqual(sent.deepgram, sent.gemini);
+  assert.deepEqual(sent.gemini, sent["gemini-4-live"]);
   assert.deepEqual(sent.deepgram, sent.azure);
   assert.equal(sent.deepgram[0].byteLength, 640);
   assert.equal(sent.openai.length, 2);
@@ -831,12 +836,15 @@ test("recording automatically streams to configured providers and shares identic
   const [intentRow] = nodes["live-intent-rows"].children;
   assert.deepEqual(intentRow.children.slice(0, 3).map((cell) => cell.textContent), ["Nova-3", "Explain why they use the internet", "Match"]);
   assert.match(intentRow.children[3].textContent, /1\/5 fields correct.*Expected: Yes.*Extracted: Yes/);
-  assert.match(nodes["live-intent-summary"].textContent, /1\/5 scored providers matched/);
+  assert.match(nodes["live-intent-summary"].textContent, /1\/6 scored providers matched/);
   const deepgramAccuracy = readyRows[0].children[1].children[3];
   assert.equal(deepgramAccuracy.hidden, false);
   assert.equal(deepgramAccuracy.textContent, "WER 0.0% · CER 0.0%");
   assert.equal(nodes["live-review-raw-score"].textContent, "CER 0.0% · WER 0.0%");
   assert.notEqual(nodes["live-review-llm-score"].textContent, "CER 0.0% · WER 0.0%");
+  nodes["live-review-provider"].value = "gemini-4-live";
+  nodes["live-review-provider"].callbacks.change();
+  assert.equal(transcriptText(nodes["live-review-raw"]), final);
   nodes["live-review-provider"].value = "azure";
   nodes["live-review-provider"].callbacks.change();
   assert.equal(transcriptText(nodes["live-review-raw"]), final);
@@ -869,10 +877,10 @@ test("recording automatically streams to configured providers and shares identic
   nodes["live-stage"].value = "llm";
   nodes["live-stage"].callbacks.change();
   assert.notEqual(deepgramAccuracy.textContent, "WER 0.0% · CER 0.0%");
-  for (const panel of [readyRows[0], readyRows[2]]) {
+  for (const panel of [readyRows[0], readyRows[3]]) {
     assert.equal(panel.children[1].children[0].children[0].textContent, "Full-call transcription returned by the model.");
   }
-  for (const panel of [readyRows[1], readyRows[3], readyRows[4]]) {
+  for (const panel of [readyRows[1], readyRows[2], readyRows[4], readyRows[5]]) {
     assert.equal(panel.children[1].children[0].children[0].textContent, `${final}.`);
   }
 });
@@ -1203,7 +1211,8 @@ test("session endpoint lists configured providers without minting tokens and sta
     assert.equal(setup.uses, 1);
     assert.equal(setup.bidiGenerateContentSetup.inputAudioTranscription.languageCodes[0], "si");
     assert.match(setup.bidiGenerateContentSetup.systemInstruction.parts[0].text, /බිංදු දෙකයි.*00.*බිංදුව, දෙක.*02/);
-    return { ok: true, json: async () => ({ name: "auth_tokens/test-only" }) };
+    const name = setup.bidiGenerateContentSetup.model === "models/gemini-4-live" ? "auth_tokens/test-4" : "auth_tokens/test-only";
+    return { ok: true, json: async () => ({ name }) };
   });
   const makeResponse = () => ({
     headers: {}, setHeader(name, value) { this.headers[name] = value; },
@@ -1234,6 +1243,13 @@ test("session endpoint lists configured providers without minting tokens and sta
   assert.match(onlyGemini.body.errors.openai, /Set OPENAI_API_KEY/);
   assert.match(onlyGemini.body.errors.deepgram, /Set DEEPGRAM_API_KEY/);
   assert.equal(fetch.mock.callCount(), 1);
+  const compared = makeResponse();
+  await liveSession({ method: "POST", body: { compareGemini4: true } }, compared);
+  assert.equal(compared.code, 200);
+  assert.deepEqual(compared.body.tokens, { gemini: "auth_tokens/test-only", "gemini-4-live": "auth_tokens/test-4" });
+  const comparisonSetup = JSON.parse(fetch.mock.calls[2].arguments[1].body).bidiGenerateContentSetup;
+  assert.deepEqual(compared.body.gemini4Setup, comparisonSetup);
+  assert.equal(comparisonSetup.model, "models/gemini-4-live");
   process.env.DEEPGRAM_API_KEY = "example-deepgram-secret";
   process.env.OPENAI_API_KEY = "example-openai-secret";
   const granted = makeResponse();
@@ -1252,7 +1268,7 @@ test("session endpoint lists configured providers without minting tokens and sta
   const configured = makeResponse();
   await liveSession({ method: "GET" }, configured);
   assert.equal(configured.code, 200);
-  assert.deepEqual(configured.body, { providers: ["deepgram", "gemini", "openai", "groq"] });
+  assert.deepEqual(configured.body, { providers: ["deepgram", "gemini", "openai", "groq", "gemini-4-live"] });
   assert.equal(fetch.mock.callCount(), beforeDiscovery);
   delete process.env.DEEPGRAM_API_KEY;
   delete process.env.GOOGLE_API_KEY;

@@ -51,7 +51,7 @@
       const text = message.channel?.alternatives?.[0]?.transcript;
       return text?.trim() || message.is_final ? [[elapsed, text || "", Boolean(message.is_final)]] : [];
     }
-    if (provider === "gemini") {
+    if (provider === "gemini" || provider === "gemini-4-live") {
       const content = message.serverContent || {};
       return ["interimInputTranscription", "inputTranscription"].flatMap((key) => {
         const text = content[key]?.text;
