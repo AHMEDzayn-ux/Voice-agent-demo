@@ -53,6 +53,10 @@ function extractedFields(intent, output, text) {
   const payment = intent === "payment_dispute";
   return Object.fromEntries(Object.entries(slots[intent] || {}).map(([key, description]) => {
     if (key === "payment_time" && approximateHour(text)) return [key, null];
+    if (payment && key === "email") {
+      const observed = partialEmail(text);
+      if (observed && !/@|\bat\b|ඇට්|ඇත්/iu.test(observed)) return [key, null];
+    }
     const normalized = normalizeSlot(key, output?.[key]);
     const value = key === "nic" ? resolveSpokenNic(text, normalized, payment)
       : key === "nic_suffix" ? spokenNicSuffix(text, payment) ?? normalized

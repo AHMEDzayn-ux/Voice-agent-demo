@@ -951,7 +951,7 @@ test("intent endpoint keeps the expected label out of the model input and reject
 
   transcript = "My payment was debited but the merchant never received it. ඊයේ හවස හතරයි විතර. NIC 94 25 61 24 V, sorry, the ending is 12 35 V. මගේ email එක නිමල් ජයසූරිය 88 gmail.com.";
   request.body.text = transcript;
-  output = JSON.stringify({ intent: "payment_dispute", fields: { nic: "942561241235", payment_time: "16:45" }, cleanedTranscript: transcript });
+  output = JSON.stringify({ intent: "payment_dispute", fields: { nic: "942561241235", payment_time: "16:45", email: "unspoken@example.com" }, cleanedTranscript: transcript });
   await liveIntent(request, response);
   assert.equal(response.code, 200);
   assert.equal(response.body.fields.nic, null);
@@ -960,6 +960,13 @@ test("intent endpoint keeps the expected label out of the model input and reject
   assert.equal(response.body.fields.payment_time, null);
   assert.equal(response.body.fields.email, null);
   assert.deepEqual(response.body.fieldEvidence, { payment_time: "හවස හතරයි විතර", email: "නිමල් ජයසූරිය 88 gmail.com" });
+
+  transcript = "I need to dispute an online payment. My email is test.name@example.com.";
+  request.body.text = transcript;
+  output = JSON.stringify({ intent: "payment_dispute", fields: { email: "test.name@example.com" }, cleanedTranscript: transcript });
+  await liveIntent(request, response);
+  assert.equal(response.body.fields.email, "test.name@example.com");
+  assert.equal(response.body.fieldEvidence, undefined);
 
   transcript = "එකවුන්ට් නම්බර් එක 0245 889210. ටෙක්නිෂන් කෙනෙක් එවන්න පුළුවන් නම් හෙට උදේ 9:30 ට විතර ආ නැහැ නැහැ 10:30 ට විතර එන්න කියන්නකෝ.";
   request.body.text = transcript;
