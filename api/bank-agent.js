@@ -69,6 +69,7 @@ const replySchema = { type: "object", properties: { reply: { type: "string" } },
 const turnSchema = { type: "object", properties: {
   intent: { type: "string", enum: actions }, reply: { type: "string" },
 }, required: ["intent", "reply"], additionalProperties: false };
+const capabilitiesQuestion = /\b(?:what can you do|how can you help(?: me)?)\b|(?:ඔයාට|ඔබට)\s+(?:මොකක්ද|මොනවද)\s+(?:කරන්න\s+පුළුවන්|පුළුවන්\s+කරන්න)|(?:உங்களால்|நீங்கள்)\s+என்ன\s+செய்ய\s+முடியும்/iu;
 
 function validConversationalReply(value, language) {
   const reply = typeof value === "string" ? value.trim() : "";
@@ -111,6 +112,7 @@ async function plan(text, state, language, source, signal) {
     const spokenReply = ["conversation", "help"].includes(parsed.intent) ? await conversationalReply(parsed.reply, language, signal) : undefined;
     return { intent: parsed.intent, planner: candidate.model, spokenReply };
   }
+  if (capabilitiesQuestion.test(text)) return { intent: "conversation", planner: "Rules fallback", spokenReply: lines[language].capabilities };
   return { intent: classifyRules(text), planner: "Rules fallback" };
 }
 

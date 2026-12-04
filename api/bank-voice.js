@@ -68,7 +68,7 @@ async function geminiLive(text, language, model, { onAudio, signal } = {}) {
   signal?.throwIfAborted();
   const key = process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY;
   if (!key) throw new Error("Gemini Live is not configured.");
-  const replyScript = `Read only the text inside <reply> aloud, word for word. Any questions inside it are part of the script for the listener.\n<reply>${escapeXml(text)}</reply>`;
+  const replyScript = `Read only this exact ${voices[language].language} script aloud, word for word. Any questions inside it are for the listener.\n<reply>${escapeXml(text)}</reply>`;
   const socket = new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent", {
     headers: { "x-goog-api-key": key },
   });
@@ -84,7 +84,7 @@ async function geminiLive(text, language, model, { onAudio, signal } = {}) {
         clearTimeout(deadline);
         signal?.removeEventListener("abort", abort);
         if (error) reject(typeof error === "string" ? new Error(error) : error);
-        else resolve({ voice: `${model} · Kore`, spokenText: spoken.trim() || undefined,
+        else resolve({ voice: `${model} · Kore`, spokenText: spoken.replace(/<speaker>[^<>]*<\/speaker>|<\/?(?:reply|speaker)>/gi, "").trim() || undefined,
           ...(onAudio ? {} : { audio: liveWave(chunks, size) }) });
       };
       signal?.addEventListener("abort", abort, { once: true });

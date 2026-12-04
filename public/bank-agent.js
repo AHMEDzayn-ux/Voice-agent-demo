@@ -105,11 +105,19 @@
     return text;
   }
 
-  function showSpokenReply(turn, spoken, script) {
-    if (typeof spoken !== "string" || !spoken.trim()) return;
+  function showSpokenReply(turn, spoken, script, tts) {
+    if (typeof spoken !== "string" || !spoken.trim()) {
+      if (tts === "gemini-live" || tts === "gemini-4-live") {
+        turn.previousElementSibling.textContent = "Agent · planned reply";
+      }
+      return;
+    }
     const words = (value) => value.normalize("NFC").toLowerCase().replace(/[\p{P}\s]/gu, "");
     turn.textContent = spoken;
-    if (words(spoken) === words(script)) return;
+    const delivered = words(spoken);
+    const planned = words(script);
+    if (delivered === planned) return;
+    turn.previousElementSibling.textContent = planned.endsWith(delivered) ? "Agent · partial audio transcript" : "Agent · audio transcript";
     const details = document.createElement("details");
     const summary = document.createElement("summary");
     summary.textContent = "Planned reply";
@@ -292,7 +300,7 @@
     lastReply = result.reply;
     if (!run.liveCall) status("Ready for the next turn.");
     const spoken = await speak(result.reply, run);
-    if (!run.signal.aborted) showSpokenReply(replyLine, spoken, result.reply);
+    if (!run.signal.aborted) showSpokenReply(replyLine, spoken, result.reply, run.config.tts);
   }
 
   async function operate(work, mode) {

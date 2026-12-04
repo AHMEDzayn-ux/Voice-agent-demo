@@ -148,6 +148,10 @@ test("a caller can confirm or correct a number and accept a slot by speaking", a
     (await call(bankAgent, { transcript, session, language })).body;
   const noOffer = await turn("Yes.");
   assert.equal(noOffer.tool, undefined);
+  const capabilities = await turn("ඔයාට මොකක්ද කරන්න පුළුවන්.", undefined, "si");
+  assert.equal(capabilities.intent, "conversation");
+  assert.match(capabilities.reply, /ගිණුමේ ශේෂය/);
+  assert.equal(capabilities.tool, undefined);
   const first = await turn(references.window.DEMO_REFERENCES.southern_accent);
   assert.equal(first.confirmation, "0045889210");
   assert.match(first.reply, /Is that right\?/);
@@ -585,7 +589,7 @@ test("Gemini Live reads the agent reply and combines its PCM chunks into a 24 kH
         if (request.setup) this.message({ setupComplete: {} });
         else {
           for (const data of ["AQI=", "AwQ="]) this.message({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: "audio/pcm;rate=24000", data } }] } } });
-          for (const text of ["கிளை காலை ", "ஒன்பது மணிக்குத் திறக்கும்."]) this.message({ serverContent: { outputTranscription: { text } } });
+          for (const text of ["<speaker>AcousticEffect</speaker><reply>கிளை காலை ", "ஒன்பது மணிக்குத் திறக்கும்.</reply>"]) this.message({ serverContent: { outputTranscription: { text } } });
           const done = () => this.message({ serverContent: { turnComplete: true } });
           if (streaming) finishTurn = done;
           else done();
