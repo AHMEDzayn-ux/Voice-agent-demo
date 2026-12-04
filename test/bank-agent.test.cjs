@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { EventEmitter } = require("node:events");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const test = require("node:test");
@@ -562,6 +563,8 @@ test("Gemini Live reads the agent reply and combines its PCM chunks into a 24 kH
   process.env.GOOGLE_API_KEY = "fixture-google";
   t.after(() => { if (prior === undefined) delete process.env.GOOGLE_API_KEY; else process.env.GOOGLE_API_KEY = prior; });
   let socket;
+  let streaming = false;
+  let finishTurn;
   class LiveSocket extends EventTarget {
     constructor(url, options) {
       super();
@@ -582,7 +585,9 @@ test("Gemini Live reads the agent reply and combines its PCM chunks into a 24 kH
         if (request.setup) this.message({ setupComplete: {} });
         else {
           for (const data of ["AQI=", "AwQ="]) this.message({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: "audio/pcm;rate=24000", data } }] } } });
-          this.message({ serverContent: { turnComplete: true } });
+          const done = () => this.message({ serverContent: { turnComplete: true } });
+          if (streaming) finishTurn = done;
+          else done();
         }
       });
     }
@@ -604,4 +609,59 @@ test("Gemini Live reads the agent reply and combines its PCM chunks into a 24 kH
   assert.equal(live4.code, 200);
   assert.equal(live4.body.voice, "gemini-4-live · Kore");
   assert.equal(socket.sent[0].setup.model, "models/gemini-4-live");
+
+  streaming = true;
+  const streamed = [];
+  const streamResponse = Object.assign(new EventEmitter(), response(), {
+    write(line) { streamed.push(JSON.parse(line)); },
+    end(line) { streamed.push(JSON.parse(line)); },
+  });
+  const rendering = bankVoice({ method: "POST", body: { engine: "gemini-live", language: "ta", text, stream: true } }, streamResponse);
+  await new Promise(setImmediate);
+  assert.deepEqual(streamed, [{ voice: "gemini-3.8-live · Kore", audio: "AQI=" }, { audio: "AwQ=" }]);
+  assert.equal(socket.closed, undefined);
+  finishTurn();
+  await rendering;
+  assert.deepEqual(streamed.at(-1), { done: true });
+  assert.equal(socket.closed, true);
+});
+
+test("live reply audio starts from partial PCM and completes after the final samples play", async () => {
+  let upstream;
+  const body = new ReadableStream({ start(controller) { upstream = controller; } });
+  const browser = { window: {}, atob, TextDecoderStream, AbortController, AbortSignal, performance, fetch: async () =>
+    new Response(body, { headers: { "Content-Type": "application/x-ndjson" } }) };
+  runInNewContext(readFileSync(publicFile("bank-audio.js"), "utf8"), browser);
+  const sources = [];
+  const context = {
+    currentTime: 1,
+    createBuffer(_channels, length, rate) {
+      const samples = new Float32Array(length);
+      assert.equal(rate, 24000);
+      return { samples, getChannelData: () => samples, duration: length / rate };
+    },
+    createBufferSource: () => ({ connect() {}, disconnect() {}, start(when) { sources.push({ node: this, when }); }, stop() { this.onended(); } }),
+  };
+  let completed = false;
+  let reported = false;
+  const play = browser.window.BankAudio.playVoiceStream(context, { engine: "gemini-live" }, new AbortController().signal, (voice) => {
+    assert.equal(voice, "Gemini Live");
+    reported = true;
+  }).then(() => { completed = true; });
+  function send(value) { upstream.enqueue(new TextEncoder().encode(value)); }
+  send('{"voice":"Gemini Live","audio":"AQ');
+  send('ID"}\n');
+  await new Promise(setImmediate);
+  assert.equal(reported, true);
+  assert.equal(completed, false);
+  assert.equal(sources[0].node.buffer.samples[0], 513 / 32768);
+  send('{"audio":"BA=="}\n{"done":true}\n');
+  upstream.close();
+  await new Promise(setImmediate);
+  assert.equal(completed, false);
+  assert.equal(sources[1].node.buffer.samples[0], 1027 / 32768);
+  assert.equal(sources[1].when, sources[0].when + sources[0].node.buffer.duration);
+  for (const { node } of sources) node.onended();
+  await play;
+  assert.equal(completed, true);
 });

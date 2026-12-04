@@ -2,7 +2,7 @@
 
 (() => {
   const get = (id) => document.getElementById(`bank-${id}`);
-  const { post, bytes, openRecognizer, prepareSample, playSample, listenForSpeech, createListeningCues } = window.BankAudio;
+  const { post, bytes, playVoiceStream, openRecognizer, prepareSample, playSample, listenForSpeech, createListeningCues } = window.BankAudio;
   const { groups, recordings } = window.RecordedScenarios;
   const configurations = ["scenario", "recording", "language", "stt", "tts"];
   const names = { azure: "Azure Speech", gemini: "Gemini 3.8 Live", "gemini-4-live": "Gemini 4 Live", deepgram: "Nova-3" };
@@ -203,7 +203,15 @@
     }
     get("tts-trace").textContent = "Generating reply audio…";
     try {
-      const output = await post("/api/bank-voice", { text: reply, language, engine: tts }, AbortSignal.any([run.signal, AbortSignal.timeout(15000)]));
+      const request = { text: reply, language, engine: tts };
+      if (run.liveCall && tts !== "gemini") {
+        await playVoiceStream(run.playbackContext, request, run.signal, (voice, latency) => {
+          get("tts-trace").textContent = `${voice} · Audio start ${time(latency)}`;
+          status("Agent speaking…");
+        });
+        return;
+      }
+      const output = await post("/api/bank-voice", request, AbortSignal.any([run.signal, AbortSignal.timeout(15000)]));
       run.signal.throwIfAborted();
       const audioBytes = bytes(output.audio);
       get("tts-trace").textContent = `${output.voice} · ${time(output.ttsMs)}`;

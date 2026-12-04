@@ -18,6 +18,85 @@
     return Uint8Array.from(atob(audio), (value) => value.charCodeAt(0));
   }
 
+  async function playVoiceStream(context, body, signal, onPlayback) {
+    const started = performance.now();
+    const controller = new AbortController();
+    const sources = new Set();
+    const cancel = () => {
+      for (const source of sources) source.stop();
+    };
+    signal.throwIfAborted();
+    signal.addEventListener("abort", cancel, { once: true });
+    try {
+      const response = await fetch("/api/bank-voice", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...body, stream: true }),
+        signal: AbortSignal.any([signal, controller.signal, AbortSignal.timeout(18000)]),
+      });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.error || "Voice generation failed.");
+      }
+      if (!response.body || !response.headers.get("Content-Type")?.includes("application/x-ndjson")) {
+        throw new Error("The voice provider did not return an audio stream.");
+      }
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let pending = "";
+      let complete = false;
+      let voice;
+      let lowByte;
+      let scheduledUntil = 0;
+      let lastPlayback;
+      function enqueue(audio) {
+        const packet = bytes(audio);
+        const length = Math.floor((packet.length + (lowByte === undefined ? 0 : 1)) / 2);
+        if (!length) { lowByte = packet[0] ?? lowByte; return; }
+        const buffer = context.createBuffer(1, length, 24000);
+        const samples = buffer.getChannelData(0);
+        let offset = 0;
+        for (let i = 0; i < length; i++) {
+          const low = lowByte ?? packet[offset++];
+          const sample = (packet[offset++] << 8) | low;
+          samples[i] = (sample << 16 >> 16) / 32768;
+          lowByte = undefined;
+        }
+        lowByte = packet[offset];
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        source.connect(context.destination);
+        const now = context.currentTime;
+        // Queue a small lead before playback to absorb network jitter between chunks.
+        const when = scheduledUntil < now + 0.02 ? now + 0.12 : scheduledUntil;
+        const first = !lastPlayback;
+        lastPlayback = new Promise((resolve) => {
+          source.onended = () => { sources.delete(source); source.disconnect(); resolve(); };
+        });
+        source.start(when);
+        sources.add(source);
+        scheduledUntil = when + buffer.duration;
+        if (first) onPlayback(voice, performance.now() - started + (when - now) * 1000);
+      }
+      while (!complete) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        const lines = (pending + value).split("\n");
+        pending = lines.pop();
+        for (const line of lines) {
+          const message = JSON.parse(line);
+          if (message.error) throw new Error(message.error);
+          if (message.voice) voice = message.voice;
+          if (message.audio) enqueue(message.audio);
+          if (message.done) complete = true;
+        }
+      }
+      if (!complete || !lastPlayback) throw new Error("The voice stream ended before returning a complete reply.");
+      await lastPlayback;
+    } finally {
+      controller.abort();
+      cancel();
+      signal.removeEventListener("abort", cancel);
+    }
+  }
+
   function speechLevel(samples) {
     let power = 0;
     for (const sample of samples) power += sample * sample;
@@ -238,5 +317,5 @@
     }
   }
 
-  window.BankAudio = { post, bytes, openRecognizer, prepareSample, playSample, listenForSpeech, createListeningCues, wait };
+  window.BankAudio = { post, bytes, playVoiceStream, openRecognizer, prepareSample, playSample, listenForSpeech, createListeningCues, wait };
 })();
