@@ -3,7 +3,7 @@
 This folder is a headless runner for the streaming speech-to-text benchmark in `docs/Final_benchmark_plan.pdf`.
 It does not change the demo site. It shares three files with the site: `public/live-wire.js`, `public/live-azure.js` and `public/demo-core.js`.
 
-The runner streams each recording to each provider in real time, like a phone call (20 ms frames).
+The runner streams each recording to each provider in real time, like a phone call, in 50 ms chunks. At 20 ms, providers far from the runner fell behind: the connection could not carry 50 small messages a second, so audio queued for seconds.
 It measures all times on its own high-resolution clock.
 
 ## Requirements

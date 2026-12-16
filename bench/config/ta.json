@@ -8,7 +8,7 @@
   "clipTitles": { "tr1": "Balance and card limit", "tr2": "Fund transfer", "tr3": "ATM dispute", "tr4": "Branch hours and out-of-scope", "tr5": "Silence" },
   "variations": ["original", "telephony", "telephony_noise"],
   "stream": {
-    "chunkMs": 20,
+    "chunkMs": 50,
     "tailSeconds": 3,
     "endpointingMs": 400,
     "connectTimeoutMs": 15000,

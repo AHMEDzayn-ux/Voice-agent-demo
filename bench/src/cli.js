@@ -6,7 +6,7 @@
 //   node src/cli.js providers           --lang ta
 //   node src/cli.js validate-extractor  --lang ta
 //   node src/cli.js run                 --lang ta [--providers deepgram,sarvam] [--clips tr1] [--variations original]
-//                                                  [--repeats 5] [--warmup 1] [--label sg] [--parallel 4] [--resume results/<run>]
+//                                                  [--repeats 5] [--warmup 1] [--label sg] [--parallel 4] [--chunk-ms 20] [--resume results/<run>]
 //   node src/cli.js extract             results/<run>
 //   node src/cli.js report              results/<run>
 //   node src/cli.js site                (copies every language's recordings into the demo site)
@@ -46,6 +46,8 @@ function loadConfig(options, runDir) {
   if (!fs.existsSync(file)) throw new Error(`No config for language "${language}" at ${file}.`);
   const config = JSON.parse(fs.readFileSync(file, "utf8"));
   if (process.env.BENCH_REPEATS?.trim() && options.repeats === undefined) config.repeats = Number(process.env.BENCH_REPEATS);
+  // For experiments only: the plan's runs use the config's chunk size.
+  if (options["chunk-ms"] !== undefined) config.stream.chunkMs = Number(options["chunk-ms"]);
   return config;
 }
 
