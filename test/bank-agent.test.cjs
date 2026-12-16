@@ -410,10 +410,10 @@ test("the model handles noisy audio checks in call context, then resumes the ser
   assert.match(lookup.reply, /67,425/);
 });
 
-test("the dashboard and bank agent start with the same empty recording catalog", () => {
-  const { groups, recordings } = references.window.RecordedScenarios;
-  assert.equal(Object.keys(groups).length, 0);
-  assert.equal(recordings.length, 0);
+test("the bank agent shares the recording catalog but lists no benchmark recordings", () => {
+  const { recordings } = references.window.RecordedScenarios;
+  // Benchmark recordings carry no bank scenario, so the bank agent's picker skips them.
+  assert.ok(recordings.every((entry) => entry.scenario === undefined));
   const page = readFileSync(publicFile("bank-agent.html"), "utf8");
   assert.match(page, /id="bank-recorded-sources"/);
   assert.match(page, /recorded-scenarios\.js[\s\S]*bank-agent\.js/);

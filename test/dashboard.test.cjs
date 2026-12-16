@@ -40,6 +40,11 @@ function initDashboard(initialHash = "", runtime = {}) {
   const ids = [...html.matchAll(/id="([^"]+)"/g)].map((match) => match[1]);
   assert.equal(new Set(ids).size, ids.length);
   const nodes = Object.fromEntries(ids.map((id) => [id, node()]));
+  // Checkboxes start as the HTML declares them.
+  for (const [, id, value, checked] of html.matchAll(/<input id="([^"]+)" type="checkbox"(?: value="([^"]*)")?( checked)?/g)) {
+    nodes[id].value = value || "on";
+    nodes[id].checked = Boolean(checked);
+  }
   Object.assign(nodes.audio, {
     paused: true, currentTime: 0, duration: 28.224, ended: false,
     pause() { this.paused = true; },
@@ -204,9 +209,11 @@ test("price calculator uses published units and captured cleanup usage", () => {
   assert.match(nodes["hosting-result"].textContent, /\$200\.00\/month · \$340\.00/);
 });
 
-test("empty benchmark catalog does not publish old results", () => {
+test("benchmark catalog holds only exported recordings and publishes no old results", () => {
   const { nodes, browser } = initDashboard("#benchmark");
-  assert.equal(browser.RecordedScenarios.recordings.length, 0);
+  const { recordings, groups } = browser.RecordedScenarios;
+  assert.ok(recordings.every((recording) => /^assets\/recordings\/(si|ta)\/\w+\/tr\d+\.flac$/.test(recording.audio)));
+  assert.ok(recordings.every((recording) => groups[recording.id.split("/")[0]]?.language === recording.language));
   assert.match(nodes["intent-empty"].textContent || html, /No benchmark results are loaded/);
   assert.equal(nodes["intent-archive"], undefined);
   assert.equal(nodes["historic-latency"], undefined);
@@ -251,7 +258,17 @@ test("live view shows the OpenAI placeholder without a key and can select a loca
   assert.equal(nodes["live-azure"], undefined);
   assert.equal(nodes["live-groq"], undefined);
   const recordings = nodes["live-recording"];
-  assert.equal(recordings.children.length, 0);
+  const { recordings: catalog, groups } = browser.RecordedScenarios;
+  const tamil = catalog.filter((recording) => recording.language === "ta");
+  assert.deepEqual(recordings.children.map((group) => group.label), ["Tamil recordings"]);
+  assert.equal(recordings.children[0].children.length, tamil.length);
+  assert.equal(recordings.value, tamil[0].id);
+  assert.equal(nodes["live-reference"].value, groups[tamil[0].id.split("/")[0]].transcript);
+  // Unticking Tamil leaves only the (still empty) Sinhala list.
+  nodes["live-lang-ta"].checked = false;
+  nodes["live-lang-ta"].callbacks.change();
+  assert.equal(recordings.children.length, 1);
+  assert.equal(recordings.children[0].textContent, "No Sinhala recordings yet");
   assert.equal(recordings.value, "");
   assert.equal(nodes["live-stream"].disabled, true);
   assert.equal(nodes["live-reference"].value, "");
@@ -635,7 +652,7 @@ test("recording automatically streams to configured providers and shares identic
       }
       assert.equal(url, "/api/live-session");
       assert.equal(options.method, "POST");
-      assert.deepEqual(JSON.parse(options.body), { compareGemini4: true });
+      assert.deepEqual(JSON.parse(options.body), { compareGemini4: true, benchmarkModels: true, language: "si" });
       return { ok: true, json: async () => ({
         tokens: { deepgram: "ephemeral-test", gemini: "auth_tokens/test", "gemini-4-live": "auth_tokens/test-4", openai: "ek_test" },
         geminiSetup: { model: "models/gemini-3.8-live" },
@@ -687,10 +704,13 @@ test("recording automatically streams to configured providers and shares identic
   assert.equal(readyRows[0].children[1].children[3].hidden, true);
   assert.equal(nodes["live-progress"].hidden, false);
   assert.equal(nodes["live-progress"].max, 0.04);
-  assert.ok(nodes["live-feeds"].children.every((panel) => !panel.hidden));
+  const streamed = ["deepgram", "gemini", "gemini-4-live", "azure", "openai", "groq"];
+  const streamedPanels = nodes["live-feeds"].children.filter((panel) => streamed.includes(panel.className.split(" ").at(-1)));
+  assert.equal(streamedPanels.length, streamed.length);
+  assert.ok(streamedPanels.every((panel) => !panel.hidden));
   assert.equal(readyRows[4].children[1].hidden, false);
   assert.equal(readyRows[4].children[2].hidden, false);
-  for (const panel of nodes["live-feeds"].children.filter((entry) => !entry.className.endsWith("groq"))) {
+  for (const panel of streamedPanels.filter((entry) => !entry.className.endsWith("groq"))) {
     const [transcript, timing] = panel.children[1].children;
     assert.equal(transcript.children[0].textContent, "\u0dc3");
     assert.equal(timing.textContent, "Interim received at recording 0:00.0");
@@ -800,7 +820,7 @@ test("recording automatically streams to configured providers and shares identic
   assert.equal(transcriptText(nodes["live-review-raw"]), final);
   assert.ok(nodes["live-review-raw"].children.some((word) => word.className === "diff-missing"));
   assert.ok(nodes["live-review-llm"].children.some((word) => word.className === "diff-missing"));
-  for (const panel of nodes["live-feeds"].children) {
+  for (const panel of streamedPanels) {
     const [transcript, timing, note] = panel.children[1].children;
     const [, details] = panel.children[2].children;
     const [summary, table] = details.children;
@@ -1135,7 +1155,8 @@ test("Groq STT validates the chunk and wraps its PCM without changing samples", 
 });
 
 test("session endpoint lists configured providers without minting tokens and starts them automatically", async (t) => {
-  const keys = ["DEEPGRAM_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY", "GROQ_API_KEY", "AZURE_SPEECH_KEY", "AZURE_SPEECH_REGION", "LIVE_TEST_ENABLED"];
+  const keys = ["DEEPGRAM_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY", "GROQ_API_KEY", "AZURE_SPEECH_KEY", "AZURE_SPEECH_REGION", "LIVE_TEST_ENABLED",
+    "ELEVENLABS_API_KEY", "GLADIA_API_KEY"];
   const original = new Map(keys.map((key) => [key, process.env[key]]));
   for (const key of keys) {
     delete process.env[key];
@@ -1224,7 +1245,7 @@ test("session endpoint lists configured providers without minting tokens and sta
   const configured = makeResponse();
   await liveSession({ method: "GET" }, configured);
   assert.equal(configured.code, 200);
-  assert.deepEqual(configured.body, { providers: ["deepgram", "gemini", "openai", "groq", "gemini-4-live"] });
+  assert.deepEqual(configured.body, { providers: ["deepgram", "gemini", "openai", "gemini-transcribe", "openai-transcribe", "groq", "gemini-4-live"] });
   assert.equal(fetch.mock.callCount(), beforeDiscovery);
   delete process.env.DEEPGRAM_API_KEY;
   delete process.env.GOOGLE_API_KEY;
@@ -1238,7 +1259,7 @@ test("session endpoint lists configured providers without minting tokens and sta
   await liveSession({ method: "POST" }, withAzure);
   assert.equal(withAzure.code, 200);
   assert.deepEqual(withAzure.body.tokens, {});
-  assert.deepEqual(withAzure.body.azureSession, { token: "azure-token-test", region: "southeastasia" });
+  assert.deepEqual(withAzure.body.azureSession, { token: "azure-token-test", region: "southeastasia", locale: "si-LK" });
   assert.doesNotMatch(JSON.stringify(withAzure.body), /example-.*secret/);
   assert.doesNotMatch(JSON.stringify(granted.body), /example-.*secret/);
 });
@@ -1271,4 +1292,87 @@ test("first text, Sinhala script, interim and final come from the replay clock",
   assert.equal(core.observe(feed, 1.1).firstSinhala, null);
   assert.equal(core.observe(feed, 2).firstSinhala, 2);
   assert.equal(core.observe(feed, 2).firstFinal, 2);
+});
+
+test("live wire speaks the ElevenLabs and Gladia protocols", () => {
+  const scribe = wire.connection("elevenlabs-v3", "sutkn_test", null, { language: "ta" });
+  assert.equal(scribe.url.searchParams.get("token"), "sutkn_test");
+  assert.equal(scribe.url.searchParams.get("model_id"), "scribe_v3_live");
+  assert.equal(scribe.url.searchParams.get("language_code"), "ta");
+  assert.equal(scribe.url.searchParams.get("audio_format"), "pcm_16000");
+  assert.equal(scribe.ready({ message_type: "session_started" }), true);
+  const bytes = new Uint8Array([1, 2, 3, 4]);
+  const chunk = JSON.parse(wire.audioPacket("elevenlabs-v2", bytes));
+  assert.deepEqual(Buffer.from(chunk.audio_base_64, "base64"), Buffer.from(bytes));
+  assert.equal(chunk.commit, false);
+  assert.equal(JSON.parse(wire.endPacket("elevenlabs-v2")).commit, true);
+  assert.deepEqual(wire.transcripts("elevenlabs-v3", { message_type: "partial_transcript", text: "வணக்கம்" }, 1), [[1, "வணக்கம்", false]]);
+  assert.deepEqual(wire.transcripts("elevenlabs-v3", { message_type: "committed_transcript", text: "வணக்கம்." }, 2), [[2, "வணக்கம்.", true]]);
+  assert.equal(wire.providerError("elevenlabs-v3", { message_type: "quota_exceeded" }), "quota_exceeded");
+  assert.equal(wire.keepAlivePacket("gemini"), null);
+  const gladia = wire.connection("gladia", "wss://api.gladia.io/v2/live?token=abc", null);
+  assert.equal(gladia.url.toString(), "wss://api.gladia.io/v2/live?token=abc");
+  assert.equal(wire.audioPacket("gladia", bytes), bytes);
+  assert.deepEqual(JSON.parse(wire.endPacket("gladia")), { type: "stop_recording" });
+  assert.deepEqual(wire.transcripts("gladia", { type: "transcript", data: { is_final: true, utterance: { text: "சரி" } } }, 3), [[3, "சரி", true]]);
+  const transcribe = wire.connection("gemini-transcribe", "auth_tokens/x", { model: "models/gemini-transcribe-live-1" });
+  assert.match(transcribe.url.pathname, /BidiGenerateContentConstrained$/);
+  assert.deepEqual(wire.transcripts("gemini-transcribe", { serverContent: { inputTranscription: { text: "சரி" } } }, 4), [[4, "சரி", true]]);
+});
+
+test("session endpoint mints benchmark-model credentials only when the live page asks", async (t) => {
+  const keys = ["DEEPGRAM_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY", "GROQ_API_KEY", "AZURE_SPEECH_KEY",
+    "AZURE_SPEECH_REGION", "ELEVENLABS_API_KEY", "GLADIA_API_KEY"];
+  const original = new Map(keys.map((key) => [key, process.env[key]]));
+  for (const key of keys) delete process.env[key];
+  t.after(() => {
+    for (const [key, value] of original) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  Object.assign(process.env, { GOOGLE_API_KEY: "example-google-secret", OPENAI_API_KEY: "example-openai-secret",
+    ELEVENLABS_API_KEY: "example-eleven-secret", GLADIA_API_KEY: "example-gladia-secret" });
+  const bodies = {};
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    const body = options.body ? JSON.parse(options.body) : null;
+    if (url.includes("elevenlabs")) {
+      assert.equal(url, "https://api.elevenlabs.io/v1/single-use-token/realtime_scribe");
+      assert.equal(options.headers["xi-api-key"], "example-eleven-secret");
+      return { ok: true, json: async () => ({ token: "sutkn_test" }) };
+    }
+    if (url.includes("gladia")) {
+      bodies.gladia = body;
+      return { ok: true, json: async () => ({ id: "g", url: "wss://api.gladia.io/v2/live?token=abc" }) };
+    }
+    if (url.includes("openai")) {
+      bodies[body.session.audio.input.transcription.model] = body.session;
+      return { ok: true, json: async () => ({ value: `ek_${body.session.audio.input.transcription.model}` }) };
+    }
+    const setup = body.bidiGenerateContentSetup;
+    bodies[setup.model] = setup;
+    return { ok: true, json: async () => ({ name: `auth_tokens/${setup.model.split("/")[1]}` }) };
+  });
+  const makeResponse = () => ({
+    headers: {}, setHeader(name, value) { this.headers[name] = value; },
+    status(code) { this.code = code; return this; },
+    json(body) { this.body = body; },
+  });
+  const plain = makeResponse();
+  await liveSession({ method: "POST", body: {} }, plain);
+  assert.deepEqual(Object.keys(plain.body.tokens).sort(), ["gemini", "openai"]);
+  const tamil = makeResponse();
+  await liveSession({ method: "POST", body: { benchmarkModels: true, language: "ta" } }, tamil);
+  assert.equal(tamil.code, 200);
+  assert.deepEqual(tamil.body.tokens, {
+    gemini: "auth_tokens/gemini-3.8-live", openai: "ek_gpt-live-transcribe",
+    "gemini-transcribe": "auth_tokens/gemini-transcribe-live-1", "openai-transcribe": "ek_gpt-transcribe",
+    "elevenlabs-v3": "sutkn_test", "elevenlabs-v2": "sutkn_test", gladia: "wss://api.gladia.io/v2/live?token=abc",
+  });
+  assert.deepEqual(bodies["models/gemini-transcribe-live-1"].inputAudioTranscription.languageCodes, ["ta-LK"]);
+  assert.deepEqual(bodies["models/gemini-3.8-live"].inputAudioTranscription.languageCodes, ["ta-IN"]);
+  assert.equal(bodies["gpt-transcribe"].audio.input.transcription.language, "ta");
+  assert.deepEqual(bodies.gladia.language_config, { languages: ["ta"], code_switching: true });
+  assert.deepEqual(tamil.body.geminiTranscribeSetup, bodies["models/gemini-transcribe-live-1"]);
+  assert.doesNotMatch(JSON.stringify(tamil.body), /example-.*secret/);
 });

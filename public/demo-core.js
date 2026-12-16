@@ -247,6 +247,7 @@
       interimCount: nonempty.length - finalized.length,
       first: nonempty[0]?.[0] ?? null,
       firstSinhala: nonempty.find((event) => /\p{Script=Sinhala}/u.test(event[1]))?.[0] ?? null,
+      firstTamil: nonempty.find((event) => /\p{Script=Tamil}/u.test(event[1]))?.[0] ?? null,
       firstFinal: finalized[0]?.[0] ?? null,
       lastFinal: finalized.at(-1)?.[0] ?? null,
     };

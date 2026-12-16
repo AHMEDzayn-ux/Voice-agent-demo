@@ -75,6 +75,11 @@ h1 { margin: 0; font-size: clamp(1.13rem, 2.25vw, 1.45rem); line-height: 1.14; l
 .live-controls select { min-height: 36px; }
 .live-controls .file-action { min-height: 36px; white-space: nowrap; }
 .live-controls .file-action:has(input:disabled) { opacity: .45; cursor: default; pointer-events: none; }
+.language-filter { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0; color: #bacdc6; font-size: .875rem; white-space: nowrap; }
+.language-filter legend { float: left; margin-right: 2px; padding: 0; }
+.language-filter label { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; cursor: pointer; }
+.language-filter input { accent-color: var(--mint); }
+.language-filter:has(input:disabled) { opacity: .45; }
 .live-actions { display: flex; flex-wrap: wrap; gap: 5px; }
 .live-actions button { min-height: 36px; }
 .live-actions button:disabled { opacity: .45; cursor: default; }
@@ -229,6 +234,8 @@ tr :first-child { text-align: left; }
   .transcript-body { max-height: clamp(8rem, 23dvh, 12rem); }
   .cleanup-toolbar { flex-direction: column; align-items: stretch; gap: 5px; }
   .cost-inputs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .live-controls { flex-wrap: wrap; }
+  .live-controls .clip-select { flex-basis: 100%; }
 }
 @media (max-width: 560px) {
   .review-grid { grid-template-columns: minmax(0, 1fr); }

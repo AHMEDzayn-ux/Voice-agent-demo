@@ -9,6 +9,7 @@
 //                                                  [--repeats 5] [--warmup 1] [--label sg] [--parallel 4] [--resume results/<run>]
 //   node src/cli.js extract             results/<run>
 //   node src/cli.js report              results/<run>
+//   node src/cli.js site                (copies every language's recordings into the demo site)
 const fs = require("fs");
 const path = require("path");
 
@@ -113,6 +114,13 @@ async function main() {
       const dir = runDirectory(options);
       const { text } = require("./report").report(dir);
       console.log(text);
+      break;
+    }
+    case "site": {
+      const configs = fs.readdirSync(path.join(root, "config")).filter((name) => name.endsWith(".json"))
+        .map((name) => loadConfig({ lang: path.basename(name, ".json") }));
+      const catalog = require("./site").exportSite(configs, root);
+      console.log(`Site catalog: ${catalog.recordings.length} recordings in ${Object.values(catalog.languages).join(", ")}.`);
       break;
     }
     default:

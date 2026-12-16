@@ -9,12 +9,19 @@
     deepgram: { name: "Deepgram", model: "Nova-3" },
     gemini: { name: "Google", model: "Gemini 3.8 Live" },
     "gemini-4-live": { name: "Google", model: "Gemini 4 Live" },
+    "gemini-transcribe": { name: "Google", model: "Gemini Transcribe Live" },
     azure: { name: "Microsoft", model: "Azure Speech" },
     openai: { name: "OpenAI", model: "GPT Live Transcribe" },
+    "openai-transcribe": { name: "OpenAI", model: "GPT Transcribe" },
+    "elevenlabs-v3": { name: "ElevenLabs", model: "Scribe v3 Live" },
+    "elevenlabs-v2": { name: "ElevenLabs", model: "Scribe v2 Realtime" },
+    gladia: { name: "Gladia", model: "Solaria-1" },
     groq: { name: "Groq · 4 s chunks", model: "Whisper Large v3" },
   };
   const defaultFeeds = ["deepgram", "gemini"];
   const pinnedFeeds = [...defaultFeeds, "openai"];
+  // Both OpenAI models use the same client-side commit and transcript ordering.
+  const isOpenai = (provider) => provider === "openai" || provider === "openai-transcribe";
   const durationLimit = 120;
   const sampleRate = 16000;
   const groqChunkBytes = 4 * sampleRate * 2;
@@ -22,7 +29,11 @@
   const intentPreviewInterval = 8000;
   const maxIntentPreviews = 3;
   const { labels: intentLabels, normalizeSlot } = window.IntentLabels;
-  const { groups = {}, recordings = [] } = window.RecordedScenarios || {};
+  const { languages = {}, groups = {}, recordings = [] } = window.RecordedScenarios || {};
+  const languageNames = { si: "Sinhala", ta: "Tamil", ...languages };
+  const languageBoxes = [get("live-lang-si"), get("live-lang-ta")];
+  const recordingLanguage = (recording) => recording.language || "si";
+  const checkedLanguages = () => languageBoxes.filter((box) => box.checked).map((box) => box.value);
   const fieldLabels = {
     nic: "Final NIC", nic_suffix: "Corrected NIC ending", phone: "Phone number", account: "Account number", amount_lkr: "Amount (LKR)",
     email: "Email address", delivery_before: "Delivery deadline (before)", old_road_matara_bridge: "Matara Old Road near bridge",
@@ -52,8 +63,10 @@
 
   function refreshRecordings(selected = recordingSelect.value) {
     recordingSelect.replaceChildren();
+    const shown = checkedLanguages();
     const groups = [
-      ["Simulated recordings", recordings],
+      ...shown.map((language) => [`${languageNames[language] || language} recordings`,
+        recordings.filter((recording) => recordingLanguage(recording) === language)]),
       ["On this device", localFile ? [{ id: localFileId, label: localFile.name }] : []],
     ];
     for (const [label, items] of groups) {
@@ -67,8 +80,22 @@
       }
       recordingSelect.append(group);
     }
-    recordingSelect.value = selected || recordings[0]?.id || "";
+    const available = groups.flatMap(([, items]) => items.map((item) => item.id));
+    if (!available.length) {
+      const empty = make("option", shown.length ? `No ${shown.map((language) => languageNames[language]).join(" or ")} recordings yet` : "Tick a language");
+      empty.value = "";
+      empty.disabled = true;
+      recordingSelect.append(empty);
+    }
+    recordingSelect.value = available.includes(selected) ? selected : available[0] || "";
     get("live-stream").disabled = !recordingSelect.value;
+  }
+
+  // Recordings carry their own language. The microphone and local files use the one ticked language, or Sinhala.
+  function runLanguage(clip) {
+    if (clip) return recordingLanguage(clip);
+    const checked = checkedLanguages();
+    return checked.length === 1 ? checked[0] : "si";
   }
 
   function recordingReferenceKey() {
@@ -83,6 +110,7 @@
   }
 
   const states = {};
+  const scriptTerms = {};
   for (const [provider, { name, model }] of Object.entries(providers)) {
     const option = make("option", model);
     option.value = provider;
@@ -92,16 +120,18 @@
     const header = make("header");
     const title = make("div");
     title.append(make("p", name, "provider"), make("h3", model));
-    const status = make("span", provider === "openai" ? "Awaiting session" : "Ready", "feed-status");
+    const status = make("span", isOpenai(provider) ? "Awaiting session" : "Ready", "feed-status");
     header.append(title, status);
     const metrics = make("dl", null, "feed-metrics");
     const fields = {};
     for (const [key, name] of [
-      ["first", "First text"], ["firstSinhala", "First Sinhala"], ["firstFinal", "First final"], ["interimCount", "Interim events"],
+      ["first", "First text"], ["firstScript", "First Sinhala"], ["firstFinal", "First final"], ["interimCount", "Interim events"],
     ]) {
       const cell = make("div");
       fields[key] = make("dd", key === "interimCount" ? "0" : "—");
-      cell.append(make("dt", name), fields[key]);
+      const term = make("dt", name);
+      if (key === "firstScript") scriptTerms[provider] = term;
+      cell.append(term, fields[key]);
       metrics.append(cell);
     }
     const transcript = make("div", "Waiting for audio.", "transcript-body");
@@ -205,8 +235,8 @@
 
   function finalizedParts(run, provider) {
     const { parts } = run.pipeline[provider];
-    return provider === "openai"
-      ? run.openaiTranscript.finalIds().map((id) => parts.get(id)).filter(Boolean)
+    return isOpenai(provider)
+      ? run.openai[provider].transcript.finalIds().map((id) => parts.get(id)).filter(Boolean)
       : [...parts.values()];
   }
 
@@ -284,7 +314,7 @@
     const complete = finished && states[provider].status.textContent === "Complete" && (!run.playback || run.playback.ended);
     const parts = run ? finalizedParts(run, provider) : [];
     const fragments = run?.llmEnabled ? llmFragments(parts, run.digitDictation) : [];
-    const raw = !run ? "" : provider === "openai" ? run.openaiTranscript.text().raw
+    const raw = !run ? "" : isOpenai(provider) ? run.openai[provider].transcript.text().raw
       : core.observe(run.events[provider], Infinity).raw;
     const result = run?.intent.results[provider];
     const fullText = result?.cleanedTranscript;
@@ -461,7 +491,7 @@
   async function classifyIntent(run, provider, final, forceCleanup = false) {
     const intent = run.intent;
     if (!intent.expected || run.failed.has(provider) || lastRun !== run) return;
-    const { raw, interim } = provider === "openai" ? run.openaiTranscript.text() : core.observe(run.events[provider], Infinity);
+    const { raw, interim } = isOpenai(provider) ? run.openai[provider].transcript.text() : core.observe(run.events[provider], Infinity);
     if (forceCleanup && !canCleanReview(run, provider, raw)) return;
     const text = final ? raw : [raw, interim].filter(Boolean).join(" ");
     const previous = intent.results[provider];
@@ -530,11 +560,14 @@
   function render(run, provider) {
     const ui = states[provider];
     const observed = core.observe(run.events[provider], Infinity);
+    observed.firstScript = run.language === "ta" ? observed.firstTamil : observed.firstSinhala;
+    scriptTerms[provider].textContent = `First ${languageNames[run.language] || "Sinhala"}`;
+    ui.transcript.lang = run.language || "si";
     for (const [key, field] of Object.entries(ui.fields)) {
       const value = observed[key];
       field.textContent = key === "interimCount" ? value : value === null ? "—" : `${value.toFixed(2)} s`;
     }
-    const { raw, interim } = provider === "openai" ? run.openaiTranscript.text() : observed;
+    const { raw, interim } = isOpenai(provider) ? run.openai[provider].transcript.text() : observed;
     const pipeline = run.pipeline[provider];
     const stage = get("live-stage").value;
     const parts = finalizedParts(run, provider);
@@ -589,7 +622,7 @@
 
   function queueCleanup(run, provider, events, message = {}) {
     const pipeline = run.pipeline[provider];
-    const segment = provider === "openai" ? message.item_id
+    const segment = isOpenai(provider) ? message.item_id
       : provider === "deepgram" && Number.isFinite(message.start) ? Math.round(message.start * 1000) : null;
     for (const event of events) {
       const [arrival, raw, final] = event;
@@ -610,12 +643,12 @@
         !spoken.some((revision) => revision.start < change.end && change.start < revision.end));
       const numberChanges = [...spoken, ...interims].sort((a, b) => a.start - b.start);
       const part = { raw: text, sttMs: arrival * 1000, numberChanges };
-      pipeline.parts.set(provider === "openai" ? segment : event, part);
+      pipeline.parts.set(isOpenai(provider) ? segment : event, part);
       pipeline.latest = part;
       if (run.llmEnabled) pipeline.pending.push(part);
     }
     if (!pipeline.pending.length || pipeline.active) return;
-    if (run.stopping || (!run.digitDictation && (message.speech_final || provider === "openai" || provider === "groq" || provider === "azure"))) {
+    if (run.stopping || (!run.digitDictation && (message.speech_final || isOpenai(provider) || provider === "groq" || provider === "azure"))) {
       void requestCleanup(run, provider);
     } else if (pipeline.timer === undefined) {
       pipeline.timer = setTimeout(() => void requestCleanup(run, provider), 180);
@@ -643,7 +676,7 @@
     const history = finalizedParts(run, provider);
     // Dictation can split a spoken number across boundaries. Re-evaluate the ordered prefix.
     // Ordinary OpenAI turns can complete out of order. Keep those corrections attached to each turn.
-    const pending = pipeline.pending.splice(0, provider === "openai" && !run.digitDictation ? 1 : pipeline.pending.length);
+    const pending = pipeline.pending.splice(0, isOpenai(provider) && !run.digitDictation ? 1 : pipeline.pending.length);
     const parts = run.digitDictation ? history : pending;
     const latest = parts.at(-1);
     const text = parts.map((part) => part.raw).join(" ");
@@ -694,19 +727,22 @@
   }
 
   function setBusy(busy) {
-    for (const id of ["live-mic", "live-recording", "live-file", "live-llm", "live-digits"]) get(id).disabled = busy;
+    for (const id of ["live-mic", "live-recording", "live-file", "live-llm", "live-digits", "live-lang-si", "live-lang-ta"]) get(id).disabled = busy;
     get("live-stream").disabled = busy || !recordingSelect.value;
     get("live-stop").disabled = !busy;
   }
+
+  // Pinned feeds always show; every provider configured on this deployment shows too, so none is hidden until a run.
+  const shownFeeds = () => [...new Set([...pinnedFeeds, ...(configuredFeeds || [])])];
 
   function showProviderRows(active, requested = []) {
     const visible = new Set(active);
     for (const [provider, ui] of Object.entries(states)) {
       const connected = visible.has(provider);
-      ui.panel.hidden = !connected && !pinnedFeeds.includes(provider);
+      ui.panel.hidden = !connected && !shownFeeds().includes(provider);
       ui.output.hidden = ui.measurements.hidden = !connected;
     }
-    const issues = requested.filter((provider) => !pinnedFeeds.includes(provider) && !visible.has(provider)).map((provider) => {
+    const issues = requested.filter((provider) => !shownFeeds().includes(provider) && !visible.has(provider)).map((provider) => {
       const status = states[provider].status.textContent;
       const message = status === "Connecting" ? "Unavailable" : status;
       return `${providers[provider].model}: ${message}`;
@@ -727,7 +763,7 @@
       if (!Array.isArray(configured)) return;
       configuredFeeds = configured.filter((provider) => Object.hasOwn(providers, provider));
       if (!lastRun) {
-        for (const provider of pinnedFeeds) {
+        for (const provider of shownFeeds()) {
           states[provider].status.textContent = configuredFeeds.includes(provider) ? "Ready" : "API key required";
         }
         showProviderRows(configuredFeeds);
@@ -876,13 +912,14 @@
       const sdk = await window.LiveAzure.prepare();
       run.azure = await window.LiveAzure.connect(sdk, session, {
         signal: run.controller.signal,
+        locale: session.locale || "si-LK",
         onError: fail,
         onText(text, final, lexical) {
           if (current !== run || run.started === null || run.sealed.has("azure")) return;
           receiveTranscripts(run, "azure", [[(performance.now() - run.started) / 1000, text, final]], { lexical });
         },
       });
-      if (current === run && run.azure.active) states.azure.status.textContent = "Streaming · Sinhala";
+      if (current === run && run.azure.active) states.azure.status.textContent = `Streaming · ${languageNames[run.language] || run.language}`;
     } catch (error) {
       fail(error.message);
     }
@@ -914,7 +951,7 @@
         continue;
       }
       try {
-        const packets = provider === "openai" ? run.openaiInput.append(bytes) : [wire.audioPacket(provider, bytes)];
+        const packets = isOpenai(provider) ? run.openai[provider].input.append(bytes) : [wire.audioPacket(provider, bytes)];
         for (const packet of packets) socket.send(packet);
         sent++;
       }
@@ -929,7 +966,7 @@
   }
 
   function connect(run, provider, token, setup) {
-    const spec = wire.connection(provider, token, setup);
+    const spec = wire.connection(provider, token, setup, { language: run.language });
     return new Promise((resolve) => {
       const socket = new WebSocket(spec.url, spec.protocols);
       run.sockets[provider] = socket;
@@ -948,14 +985,15 @@
         if (current === run) {
           run.ready.add(provider);
           states[provider].status.textContent = "Streaming";
-          if (provider === "deepgram") {
+          const idle = wire.keepAlivePacket(provider);
+          if (idle) {
             // The shared playback clock starts only after the other providers settle.
             keepAlive = setInterval(() => {
               if (current !== run || run.started !== null || socket.readyState !== WebSocket.OPEN) {
                 clearInterval(keepAlive);
                 return;
               }
-              socket.send(JSON.stringify({ type: "KeepAlive" }));
+              socket.send(idle);
             }, 3000);
           }
         }
@@ -963,18 +1001,27 @@
       };
       socket.addEventListener("open", () => {
         if (spec.setup) socket.send(spec.setup);
-        else ready();
+        else if (!spec.ready) ready();
       });
       socket.addEventListener("message", ({ data }) => {
         if (current !== run || run.sealed.has(provider)) return;
         try {
           const message = JSON.parse(typeof data === "string" ? data : new TextDecoder().decode(data));
-          if (spec.setup && provider !== "openai" && "setupComplete" in message) ready();
-          if (provider === "openai") {
+          if (spec.setup && !isOpenai(provider) && "setupComplete" in message) ready();
+          if (spec.ready?.(message)) ready();
+          const error = wire.providerError(provider, message);
+          if (error) {
+            states[provider].status.textContent = `${providers[provider].name} error (${error})`;
+            run.failed.add(provider);
+            showUnavailableFeed(run, provider);
+            socket.close();
+            return;
+          }
+          if (isOpenai(provider)) {
             if (message.type === "session.updated") ready();
             if (message.type === "error") {
               const code = message.error?.code;
-              states.openai.status.textContent = code === "credit_balance_exhausted" || code === "insufficient_quota"
+              states[provider].status.textContent = code === "credit_balance_exhausted" || code === "insufficient_quota"
                 ? "API credits exhausted"
                 : typeof code === "string" && /^[\w-]{1,48}$/.test(code) ? `OpenAI error (${code})` : "OpenAI session error";
               run.failed.add(provider);
@@ -983,14 +1030,14 @@
               return;
             }
             if (message.type === "conversation.item.input_audio_transcription.failed") {
-              states.openai.status.textContent = "A turn failed";
+              states[provider].status.textContent = "A turn failed";
               run.failed.add(provider);
             }
           }
           if (run.started === null) return;
           const arrival = (performance.now() - run.started) / 1000;
-          const events = provider === "openai"
-            ? run.openaiTranscript.read(message, arrival)
+          const events = isOpenai(provider)
+            ? run.openai[provider].transcript.read(message, arrival)
             : wire.transcripts(provider, message, arrival);
           receiveTranscripts(run, provider, events, message);
         } catch { /* Ignore unsupported provider messages. */ }
@@ -1079,7 +1126,7 @@
         const drained = new Promise((resolve) => { run.drains[provider] = resolve; });
         drains.push(drained.then(() => seal(provider)));
         try {
-          const packets = provider === "openai" ? run.openaiInput.finish() : [wire.endPacket(provider)];
+          const packets = isOpenai(provider) ? run.openai[provider].input.finish() : [wire.endPacket(provider)];
           for (const packet of packets) socket.send(packet);
         }
         catch { run.drains[provider](); }
@@ -1130,8 +1177,11 @@
     const run = {
       started: null, stopping: false, sockets: {}, ready: new Set(), failed: new Set(),
       events: Object.fromEntries(Object.keys(providers).map((provider) => [provider, []])),
-      openaiInput: wire.openaiInput(), openaiTranscript: wire.openaiTranscript(), latest: {}, controller: new AbortController(),
-      llmEnabled: get("live-llm").checked, drains: {}, sealed: new Set(), cleanupController: new AbortController(),
+      openai: Object.fromEntries(["openai", "openai-transcribe"].map((provider) =>
+        [provider, { input: wire.openaiInput(), transcript: wire.openaiTranscript() }])),
+      latest: {}, controller: new AbortController(),
+      language: runLanguage(mode === "recording" ? clip : null),
+      drains: {}, sealed: new Set(), cleanupController: new AbortController(),
       digitDictation: get("live-digits").checked,
       pipeline: Object.fromEntries(Object.keys(providers).map((provider) => [provider, { parts: new Map(), pending: [], interims: new Map() }])),
       cleanupRequests: new Map(),
@@ -1142,6 +1192,8 @@
       referenceKey: mode === "mic" ? "microphone" : recordingReferenceKey(),
       recordingLabel: mode === "mic" ? "Microphone recording" : file?.name || clip.label,
     };
+    // LLM cleanup and intent matching are written for the Sinhala scenarios.
+    run.llmEnabled = get("live-llm").checked && run.language === "si";
     current = lastRun = run;
     get("live-intent-results").open = Boolean(run.intent.expected);
     selectReference(run.referenceKey);
@@ -1182,7 +1234,7 @@
       if (current !== run) return;
       get("live-status").textContent = "Opening provider streams…";
       const options = { method: "POST", signal: run.controller.signal, cache: "no-store",
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ compareGemini4: true }) };
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ compareGemini4: true, benchmarkModels: true, language: run.language }) };
       const response = await fetch("/api/live-session", options);
       const payload = await response.json().catch(() => ({}));
       if (!response.ok && !payload.errors) {
@@ -1196,8 +1248,10 @@
         run.groq = { buffer: new Uint8Array(groqChunkBytes), length: 0, tail: Promise.resolve() };
         states.groq.status.textContent = "Streaming";
       }
-      const setup = { gemini: payload.geminiSetup, "gemini-4-live": payload.gemini4Setup, openai: payload.openaiSetup };
-      const connections = Object.entries(payload.tokens || {}).map(([provider, token]) => connect(run, provider, token, setup[provider]));
+      const setup = { gemini: payload.geminiSetup, "gemini-4-live": payload.gemini4Setup, "gemini-transcribe": payload.geminiTranscribeSetup,
+        openai: payload.openaiSetup, "openai-transcribe": payload.openaiTranscribeSetup };
+      const connections = Object.entries(payload.tokens || {}).filter(([provider]) => states[provider])
+        .map(([provider, token]) => connect(run, provider, token, setup[provider]));
       if (payload.azureSession) connections.push(connectAzure(run, payload.azureSession));
       await Promise.all(connections);
       if (current !== run) return;
@@ -1291,6 +1345,12 @@
     return classifyIntent(run, provider, true, true);
   });
   recordingSelect.addEventListener("change", () => selectReference(recordingReferenceKey()));
+  for (const box of languageBoxes) {
+    box.addEventListener("change", () => {
+      refreshRecordings();
+      selectReference(recordingReferenceKey());
+    });
+  }
   referenceInput.addEventListener("input", () => {
     references.set(selectedReference, referenceInput.value.trim());
     if (lastRun?.referenceKey === selectedReference) {

@@ -1,6 +1,6 @@
 # Voice agent demo
 
-The website provides a live transcription dashboard and a banking agent demo. The handoff checkout starts with an empty recording catalog and no saved benchmark results.
+The website provides a live transcription dashboard and a banking agent demo. The live test streams bundled Sinhala and Tamil recordings, a local file or the microphone to several speech-to-text models at once. No benchmark results are stored on the site yet.
 
 ## Run locally
 
@@ -23,4 +23,21 @@ Use the existing Vercel setup for server routes. Keep any provider credentials i
 - The dashboard lives in public/index.html. Its live panel supports the microphone and local file selection.
 - The separate banking demo lives in public/bank-agent.html. Its generated callers and live microphone are application features.
 - The server routes live in api/. Text normalization and numeric parsing live in lib/.
-- The empty catalog in public/recorded-scenarios.js is the entry point for new bundled audio and its reference labels. Use Live test, Choose file, and Play & stream for individual local files on a configured server.
+- public/recorded-scenarios.js is the recording catalog. It is generated: run `node bench/src/cli.js site` after you add or change recordings in bench/data. The live test filters it by the Sinhala and Tamil checkboxes.
+- The headless benchmark runner lives in bench/. See bench/README.md.
+
+## Live test models
+
+The browser connects to each model directly with a short-lived credential from api/live-session.js. Set the key for each model in the server environment:
+
+| Model | Key |
+|---|---|
+| Deepgram Nova-3 | DEEPGRAM_API_KEY |
+| Gemini 3.8 Live, Gemini 4 Live, Gemini Transcribe Live | GOOGLE_API_KEY |
+| GPT Live Transcribe, GPT Transcribe | OPENAI_API_KEY |
+| Azure Speech | AZURE_SPEECH_KEY, AZURE_SPEECH_REGION |
+| ElevenLabs Scribe v3 Live, Scribe v2 Realtime | ELEVENLABS_API_KEY |
+| Gladia Solaria-1 | GLADIA_API_KEY |
+| Groq Whisper Large v3 (4 s chunks) | GROQ_API_KEY |
+
+Sarvam, Chariot and Azure MAI-Transcribe are in the benchmark runner only. They have no short-lived browser credential, and the site must not send a long-lived key to the browser.

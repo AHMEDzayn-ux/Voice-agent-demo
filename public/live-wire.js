@@ -16,7 +16,22 @@
       })) url.searchParams.set(key, value);
       return { url, protocols: apiKey ? ["token", apiKey] : ["bearer", token] };
     }
-    if (provider === "openai") {
+    if (provider === "elevenlabs-v3" || provider === "elevenlabs-v2") {
+      // `token` is a single-use realtime_scribe token minted by the server.
+      const url = new URL("wss://api.elevenlabs.io/v1/speech-to-text/realtime");
+      for (const [key, value] of Object.entries({
+        token, model_id: provider === "elevenlabs-v3" ? "scribe_v3_live" : "scribe_v2_realtime",
+        audio_format: `pcm_${sampleRate}`, language_code: language, commit_strategy: "vad",
+        vad_silence_threshold_secs: String(endpointing / 1000),
+        ...(provider === "elevenlabs-v3" ? { multilang_mode: "true" } : {}),
+      })) url.searchParams.set(key, value);
+      return { url, protocols: [], ready: (message) => message.message_type === "session_started" };
+    }
+    if (provider === "gladia") {
+      // `token` is the session URL from Gladia's /v2/live call; it carries its own temporary token.
+      return { url: new URL(token), protocols: [] };
+    }
+    if (provider === "openai" || provider === "openai-transcribe") {
       return {
         url: new URL("wss://api.openai.com/v1/realtime?intent=transcription"),
         protocols: ["realtime", `openai-insecure-api-key.${token}`],
@@ -39,14 +54,38 @@
   }
 
   function audioPacket(provider, bytes, sampleRate = 16000) {
-    if (provider === "deepgram") return bytes;
+    if (provider === "deepgram" || provider === "gladia") return bytes;
     const data = encode(bytes);
+    if (provider.startsWith("elevenlabs")) {
+      return JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: data, commit: false, sample_rate: sampleRate });
+    }
     return JSON.stringify({ realtimeInput: { audio: { data, mimeType: `audio/pcm;rate=${sampleRate}` } } });
   }
 
-  function endPacket(provider) {
-    return JSON.stringify(provider === "deepgram"
-      ? { type: "CloseStream" } : { realtimeInput: { audioStreamEnd: true } });
+  function endPacket(provider, sampleRate = 16000) {
+    if (provider === "deepgram") return JSON.stringify({ type: "CloseStream" });
+    if (provider === "gladia") return JSON.stringify({ type: "stop_recording" });
+    // An empty chunk with commit=true finalizes the pending ElevenLabs segment.
+    if (provider.startsWith("elevenlabs")) {
+      return JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: "", commit: true, sample_rate: sampleRate });
+    }
+    return JSON.stringify({ realtimeInput: { audioStreamEnd: true } });
+  }
+
+  // Sent while a connected stream waits for the others, so idle-timeouts do not close it.
+  function keepAlivePacket(provider, sampleRate = 16000) {
+    if (provider === "deepgram") return JSON.stringify({ type: "KeepAlive" });
+    if (provider.startsWith("elevenlabs")) return audioPacket(provider, new Int16Array(sampleRate / 10).buffer, sampleRate);
+    return null;
+  }
+
+  // A provider error message, or null. Covers the providers whose errors arrive as normal messages.
+  function providerError(provider, message) {
+    if (provider.startsWith("elevenlabs") && /error|exceeded|limited|overflow|exhausted|unaccepted|insufficient/.test(message.message_type || "")) {
+      return message.message_type;
+    }
+    if (provider === "gladia" && message.type === "error") return "Gladia error";
+    return null;
   }
 
   function transcripts(provider, message, elapsed) {
@@ -54,7 +93,16 @@
       const text = message.channel?.alternatives?.[0]?.transcript;
       return text?.trim() || message.is_final ? [[elapsed, text || "", Boolean(message.is_final)]] : [];
     }
-    if (provider === "gemini" || provider === "gemini-4-live") {
+    if (provider.startsWith("elevenlabs")) {
+      const final = message.message_type === "committed_transcript";
+      if (!final && message.message_type !== "partial_transcript") return [];
+      return message.text?.trim() || final ? [[elapsed, message.text || "", final]] : [];
+    }
+    if (provider === "gladia" && message.type === "transcript" && message.data) {
+      const text = message.data.utterance?.text || "";
+      return text.trim() || message.data.is_final ? [[elapsed, text, Boolean(message.data.is_final)]] : [];
+    }
+    if (provider === "gemini" || provider === "gemini-4-live" || provider === "gemini-transcribe") {
       const content = message.serverContent || {};
       return ["interimInputTranscription", "inputTranscription"].flatMap((key) => {
         const text = content[key]?.text;
@@ -165,5 +213,5 @@
     };
   }
 
-  return { connection, audioPacket, endPacket, transcripts, openaiInput, openaiTranscript, encode };
+  return { connection, audioPacket, endPacket, keepAlivePacket, providerError, transcripts, openaiInput, openaiTranscript, encode };
 });
