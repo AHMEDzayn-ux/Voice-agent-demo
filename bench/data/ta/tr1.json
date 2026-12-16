@@ -5,8 +5,8 @@
   ],
   "slots": {
     "account_type": "savings",
-    "account_number": "00777248",
-    "nic": "981234567V"
+    "account_number": "0077748",
+    "nic": "981234567"
   },
   "critical": [
     "account_number",

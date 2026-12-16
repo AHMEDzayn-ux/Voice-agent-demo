@@ -7,7 +7,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { readJsonLines } = require("./jsonl");
 
-const PROMPT_VERSION = "v1";
+const PROMPT_VERSION = "v2";
 
 function instruction(config) {
   const { intents, slots } = config.extraction;
@@ -22,7 +22,7 @@ function instruction(config) {
     "Rules:",
     "- Convert spoken numbers in any language to digits. Keep leading zeros in identifiers and phone numbers. Identifiers are strings without spaces or hyphens.",
     "- Apply the caller's self-corrections and repetitions: report the value that stands at the end of the call.",
-    "- Do not invent digits, letters or values that the caller did not say.",
+    "- Do not invent digits, letters or values that the caller did not say. Do not complete a value to match its usual format.",
     "- Write names, places and days in English.",
   ].join("\n");
 }

@@ -51,7 +51,7 @@
     "slots": {
       "account_type": { "type": "string", "description": "Account type the caller asks about, in lowercase English, such as savings or current" },
       "account_number": { "type": "digits", "description": "Final account number as digits, keeping leading zeros and applying the caller's correction" },
-      "nic": { "type": "id", "description": "Final Sri Lankan NIC: 9 digits plus V or X, or 12 digits" },
+      "nic": { "type": "id", "description": "Final Sri Lankan NIC number as the caller says it (old format: 9 digits, with V or X only if said; new format: 12 digits)" },
       "source_account": { "type": "string", "description": "Account the money is sent from, in lowercase English, such as savings or current" },
       "beneficiary_name": { "type": "text", "description": "Name of the person receiving the money, in English transliteration" },
       "amount": { "type": "number", "description": "Final transfer amount in LKR as a number, applying the caller's correction" },

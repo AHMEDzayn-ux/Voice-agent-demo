@@ -1,7 +1,7 @@
 {
   "model": "gemini-3.5-flash",
-  "fingerprint": "0bcb1c0a6c3f",
-  "prompt_version": "v1",
+  "fingerprint": "0f4cb32613e6",
+  "prompt_version": "v2",
   "results": [
     {
       "clip": "tr1",
@@ -13,7 +13,7 @@
         "slots": {
           "account_type": "savings",
           "account_number": "0077748",
-          "nic": "981234567V",
+          "nic": "981234567",
           "source_account": null,
           "beneficiary_name": null,
           "amount": null,
@@ -38,9 +38,9 @@
         "check_balance",
         "check_card_limit"
       ],
-      "slots_correct": 2,
+      "slots_correct": 3,
       "slots_total": 3,
-      "critical_correct": 1,
+      "critical_correct": 2,
       "critical_total": 2,
       "slot_results": [
         {
@@ -51,14 +51,14 @@
         },
         {
           "slot": "account_number",
-          "expected": "00777248",
+          "expected": "0077748",
           "got": "0077748",
-          "correct": false
+          "correct": true
         },
         {
           "slot": "nic",
-          "expected": "981234567V",
-          "got": "981234567V",
+          "expected": "981234567",
+          "got": "981234567",
           "correct": true
         }
       ]
@@ -75,7 +75,7 @@
           "nic": null,
           "source_account": "current",
           "beneficiary_name": "Suresh Kumar",
-          "amount": 475000,
+          "amount": 4075000,
           "transfer_date": "tomorrow",
           "transfer_time": "10:30",
           "notification_phone": "077224568",
@@ -114,8 +114,8 @@
         },
         {
           "slot": "amount",
-          "expected": 475000,
-          "got": 475000,
+          "expected": 4075000,
+          "got": 4075000,
           "correct": true
         },
         {

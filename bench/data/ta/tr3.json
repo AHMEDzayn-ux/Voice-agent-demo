@@ -12,5 +12,8 @@
     "disputed_amount",
     "reference_number",
     "nic"
-  ]
+  ],
+  "must_not": {
+    "reference_number": "TXN945"
+  }
 }
