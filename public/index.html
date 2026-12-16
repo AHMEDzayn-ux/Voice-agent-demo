@@ -128,7 +128,10 @@
             <button id="live-review-run-cleanup" class="number-review-button" type="button" hidden>Run full-call cleanup</button>
             <div id="live-review-llm" class="stage-output" lang="si" tabindex="0"></div>
             <p id="live-review-llm-score" class="stage-score"></p>
-            <dl id="live-review-key-fields" class="slu-reference-list" hidden></dl>
+            <details id="live-review-prompt" hidden>
+              <summary>Reconstruction prompt</summary>
+              <p id="live-review-prompt-text" class="stage-meta"></p>
+            </details>
           </article>
         </div>
         <section id="live-resolved" class="number-review" aria-labelledby="live-resolved-heading" hidden>

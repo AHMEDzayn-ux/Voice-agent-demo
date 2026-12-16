@@ -10,7 +10,7 @@ const wire = require("../public/live-wire.js");
 const liveSession = require("../api/live-session.js");
 const liveCleanup = require("../api/live-cleanup.js");
 const liveIntent = require("../api/live-intent.js");
-const { resolveSpokenNic, spokenNicSuffix, inferLegacyNic } = require("../lib/spoken-nic.js");
+const { resolveSpokenNic, spokenNicSuffix, formatVerifiedNicEnding, inferLegacyNic } = require("../lib/spoken-nic.js");
 const { spokenSplitRupees, normalizePaymentTranscript, approximateHour, partialEmail } = require("../lib/payment-transcript.js");
 const { correctedVisitTime } = require("../lib/spoken-visit-time.js");
 const { readDictatedDigits } = require("../lib/dictated-digits.js");
@@ -411,6 +411,7 @@ test("an OpenAI credit error keeps the OpenAI row visible while other providers 
           nicCandidate: body.includeCleanup ? "942561235V" : undefined,
           fieldEvidence: { payment_time: "හවස හතරයි විතර", email: "නිමල් ජයසූරිය 88 gmail.com" },
           cleanedTranscript: body.includeCleanup ? cleaned : undefined,
+          reconstructionPrompt: body.includeCleanup ? "Write supported numbers in digits." : undefined,
         }) };
       }
       assert.ok(url.startsWith("assets/"));
@@ -445,12 +446,14 @@ test("an OpenAI credit error keeps the OpenAI row visible while other providers 
   assert.match(nodes["live-review-cleanup-mode"].textContent, /Test: rate limited.*Showing rule-based recovery/);
   assert.equal(transcriptText(nodes["live-review-llm"]), "Rule-based version of provider speech.");
   assert.match(nodes["live-review-llm-score"].textContent, /Rule-based recovery/);
-  assert.match(nodes["live-review-key-fields"].textContent, /Amount \(LKR\)28550.*Corrected NIC ending1235V/);
+  assert.match(nodes["live-resolved-fields"].textContent, /Amount \(LKR\).*Extracted: 28550.*Corrected NIC ending.*Extracted: 1235V/);
+  assert.equal(nodes["live-review-prompt"].hidden, true);
   await button.callbacks.click();
   assert.equal(button.hidden, true);
   assert.equal(nodes["live-review-cleanup-mode"].textContent, "Full-call cleanup");
   assert.equal(transcriptText(nodes["live-review-llm"]), cleaned);
-  assert.match(nodes["live-review-key-fields"].textContent, /Possible full NIC942561235V · confirm with caller/);
+  assert.equal(nodes["live-review-prompt"].hidden, false);
+  assert.equal(nodes["live-review-prompt-text"].textContent, "Write supported numbers in digits.");
   assert.match(nodes["live-intent-rows"].children[0].textContent, /1\/7 fields correct.*Final NIC · Needs confirmation.*Possible: 942561235V/);
   assert.match(nodes["live-resolved-fields"].textContent, /Final NIC · Needs confirmation.*Possible: 942561235V/);
   assert.match(nodes["live-resolved-fields"].textContent, /Payment time · Minutes missing.*Heard: හවස හතරයි විතර/);
@@ -1029,6 +1032,10 @@ test("noisy Nova-3 output merges the split rupee amount and keeps the corrected 
   assert.equal(partialEmail("මගේ ඉමේල් එක නිමල් ජයසූරිය 88 gmailල.com ඒක චෙක් කරන්න"), "නිමල් ජයසූරිය 88 gmailල.com");
   assert.equal(partialEmail("මගේ ඊමේල් එක නිමල් ජයසූරිය 88 ජීමේල් ඩොට් කොම්"), "නිමල් ජයසූරිය 88 ජීමේල් ඩොට් කොම්");
   assert.equal(spokenNicSuffix(text, true), "1235V");
+  const reconstructed = "NIC number 94 25 61 24 V. නෑ සොරි අන්තිමට 12 35 V වෙන්න ඕනේ.";
+  assert.equal(formatVerifiedNicEnding(text, reconstructed), reconstructed.replace("12 35 V", "1235V"));
+  const conflicting = reconstructed.replace("12 35 V", "12 36 V");
+  assert.equal(formatVerifiedNicEnding(text, conflicting), conflicting);
   assert.equal(resolveSpokenNic(text, "942561241235", true), null);
   assert.equal(inferLegacyNic(text, true), "942561235V");
   assert.equal(spokenNicSuffix("මගේ එස නම්බ් එක 94 25 61 24 අ නෑ සොරි අන්තිමට 12 35", true), null);

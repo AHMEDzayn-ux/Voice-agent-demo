@@ -1,9 +1,10 @@
 "use strict";
 
 const { labels, slots, normalizeSlot } = require("../public/intent-labels.js");
-const { resolveSpokenNic, spokenNicSuffix, inferLegacyNic, validNic } = require("../lib/spoken-nic.js");
+const { resolveSpokenNic, spokenNicSuffix, formatVerifiedNicEnding, inferLegacyNic, validNic } = require("../lib/spoken-nic.js");
 const { spokenSplitRupees, normalizePaymentTranscript, approximateHour, partialEmail } = require("../lib/payment-transcript.js");
 const { correctedVisitTime } = require("../lib/spoken-visit-time.js");
+const cleanupInstruction = require("../lib/full-call-reconstruction.js");
 
 const instruction = [
   "Classify the speaker’s primary intent in this Sinhala or Sinhala-English speech transcript.",
@@ -20,19 +21,9 @@ const extractionInstruction = [
   "Interpret clearly spoken digit groups, leading zeros, Sinhala cardinal number phrases, and spoken English letters. Keep identifiers as strings.",
   "Apply explicit caller self-corrections to the preceding value. Use a full replacement when the caller restates the whole value. Replace only the stated suffix when the caller corrects the ending. If unsure which value stands, use null.",
   "For example, a fictitious old NIC 111111234X followed by ‘sorry, the last part is 1236X’ means 111111236X. If a fictitious 12-digit ID is corrected with a new 12-digit ID, retain the new one.",
-  "Use JSON booleans for supported yes/no facts and null if unstated. Keep deadlines and visit times distinct. The task is extraction only.",
+  "Use JSON booleans for supported yes/no facts and null if unstated. Keep deadlines and visit times distinct.",
   JSON.stringify(Object.fromEntries(Object.entries(labels).map(([id, label]) => [id, { label, fields: slots[id] || {} }]))),
 ].join("\n");
-
-const cleanupInstruction = [
-  "Also return cleanedTranscript, a cleaned transcription of the entire call in its original spoken languages.",
-  "Use context throughout the call to repair clear Sinhala recognition errors and normalize code-switched terms.",
-  "Keep the caller's wording, dialect, chronology and self-corrections. Do not translate or summarize.",
-  "Use normal written spelling for clearly spoken loanwords, amounts and times. For identifiers and emails write only what the transcript supports.",
-  "Preserve the spoken correction in the transcript. Report its resolved value in fields; do not invent missing digits to make the identifier valid.",
-  "Repair clear recognition errors when context supports them, even if some other parts remain unclear. For example, spell a phonetic credit card or online payment as the corresponding English term.",
-  "Keep uncertain wording or mark an unclear portion. Never add details from the list of intent or field labels.",
-].join(" ");
 
 function checkedTranscript(raw, cleaned) {
   if (typeof cleaned !== "string") return null;
@@ -139,7 +130,8 @@ module.exports = async function liveIntent(request, response) {
 
 async function predict(provider, { groqKey, googleKey, prompt, transcript, maxTokens, includeCleanup, includeFields, text }) {
     const groq = provider === "groq";
-    const model = groq ? "qwen/qwen3.8-27b" : "gemini-3.5-flash-lite";
+    const geminiModel = process.env.GEMINI_INTENT_MODEL === "gemini-3.8-flash" ? "gemini-3.8-flash" : "gemini-3.5-flash-lite";
+    const model = groq ? "qwen/qwen3.8-27b" : geminiModel;
     const url = groq ? "https://api.groq.com/openai/v1/chat/completions"
       : `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
     const auth = groq ? { Authorization: `Bearer ${groqKey}` } : { "x-goog-api-key": googleKey };
@@ -150,12 +142,15 @@ async function predict(provider, { groqKey, googleKey, prompt, transcript, maxTo
     } : {
       systemInstruction: { parts: [{ text: prompt }] },
       contents: [{ parts: [{ text: transcript }] }],
-      generationConfig: { temperature: 0, thinkingConfig: { thinkingLevel: "MINIMAL" }, maxOutputTokens: maxTokens,
+      generationConfig: { temperature: 0, thinkingConfig: { thinkingLevel: geminiModel === "gemini-3.8-flash" ? "LOW" : "MINIMAL" }, maxOutputTokens: maxTokens,
         ...(includeFields ? { responseMimeType: "application/json" } : {}) },
     };
+    const configuredTimeout = Number(process.env.GEMINI_INTENT_TIMEOUT_MS);
+    const timeout = includeCleanup && !groq && configuredTimeout >= 10000 && configuredTimeout <= 45000
+      ? Math.trunc(configuredTimeout) : includeCleanup ? 10000 : includeFields ? 7500 : 4500;
     const result = await fetch(url, {
       method: "POST", headers: { "Content-Type": "application/json", ...auth },
-      body: JSON.stringify(body), signal: AbortSignal.timeout(includeCleanup ? 10000 : includeFields ? 7500 : 4500),
+      body: JSON.stringify(body), signal: AbortSignal.timeout(timeout),
     });
     if (!result.ok) {
       throw Object.assign(new Error(), { status: result.status, publicMessage: `${model} returned HTTP ${result.status}.` });
@@ -184,7 +179,10 @@ async function predict(provider, { groqKey, googleKey, prompt, transcript, maxTo
     }
     if (includeCleanup) {
       const cleaned = checkedTranscript(text, parsed.cleanedTranscript);
-      payload.cleanedTranscript = cleaned && intent === "payment_dispute" ? normalizePaymentTranscript(cleaned) : cleaned;
+      payload.cleanedTranscript = cleaned && intent === "payment_dispute"
+        ? formatVerifiedNicEnding(text, normalizePaymentTranscript(cleaned))
+        : cleaned;
+      if (payload.cleanedTranscript) payload.reconstructionPrompt = cleanupInstruction;
     }
     return payload;
 }

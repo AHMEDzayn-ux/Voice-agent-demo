@@ -301,6 +301,14 @@
     const result = run?.intent.results[provider];
     const fullText = result?.cleanedTranscript;
     const recovery = result?.recovery;
+    const prompt = get("live-review-prompt");
+    const promptText = fullText ? result.reconstructionPrompt : "";
+    prompt.hidden = !promptText;
+    const promptBody = get("live-review-prompt-text");
+    if (promptBody.textContent !== (promptText || "")) {
+      prompt.open = false;
+      promptBody.textContent = promptText || "";
+    }
     const canClean = canCleanReview(run, provider, raw);
     const fullMode = canClean && result?.cleanupRequested;
     const fullPending = fullMode && result.pending;
@@ -344,18 +352,6 @@
     renderNumberReview(run, provider, parts, complete);
     const fieldResult = recovery ?? result;
     const fields = fieldResult?.fields;
-    const keyFields = get("live-review-key-fields");
-    const keys = ["amount_lkr", "payment_time", "nic", "nic_suffix", "email", "account", "corrected_visit_time", "phone", "delivery_before"]
-      .filter((key) => Object.hasOwn(run?.intent.reference || {}, key));
-    keyFields.hidden = !fields || !keys.length;
-    keyFields.replaceChildren();
-    if (fields) {
-      for (const key of keys) {
-        const evidence = partialField(key, fieldResult);
-        keyFields.append(make("dt", evidence?.label ?? fieldName(key)),
-          make("dd", evidence?.text ?? fieldValue(key, fields[key])));
-      }
-    }
     const hasFields = Boolean(fields && Object.keys(fields).length);
     get("live-resolved").hidden = !hasFields;
     get("live-resolved-fields").replaceChildren();
@@ -519,6 +515,7 @@
         }
         if (includeCleanup && typeof data.cleanedTranscript === "string") {
           result.cleanedTranscript = data.cleanedTranscript;
+          result.reconstructionPrompt = typeof data.reconstructionPrompt === "string" ? data.reconstructionPrompt : "";
           result.recovery = undefined;
         }
       } else {
