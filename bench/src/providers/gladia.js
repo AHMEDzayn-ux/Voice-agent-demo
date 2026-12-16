@@ -11,7 +11,9 @@ module.exports = {
     let fatal;
     return {
       async open() {
-        const response = await fetch("https://api.gladia.io/v2/live", {
+        // A workspace on Gladia's US cluster needs GLADIA_API_URL=https://us.api.gladia.io.
+        const base = (env.GLADIA_API_URL || "https://api.gladia.io").replace(/\/+$/, "");
+        const response = await fetch(`${base}/v2/live`, {
           method: "POST",
           headers: { "x-gladia-key": env.GLADIA_API_KEY, "Content-Type": "application/json" },
           body: JSON.stringify({

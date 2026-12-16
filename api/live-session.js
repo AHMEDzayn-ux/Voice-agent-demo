@@ -58,7 +58,9 @@ async function elevenLabsToken(key) {
 }
 
 async function gladiaSession(key, language) {
-  const response = await fetch("https://api.gladia.io/v2/live", {
+  // A workspace on Gladia's US cluster needs GLADIA_API_URL=https://us.api.gladia.io.
+  const base = (process.env.GLADIA_API_URL?.trim() || "https://api.gladia.io").replace(/\/+$/, "");
+  const response = await fetch(`${base}/v2/live`, {
     method: "POST", headers: { "x-gladia-key": key, "Content-Type": "application/json" },
     body: JSON.stringify({
       encoding: "wav/pcm", sample_rate: 16000, bit_depth: 16, channels: 1, model: "solaria-1", endpointing: 0.4,
@@ -69,7 +71,7 @@ async function gladiaSession(key, language) {
   });
   if (!response.ok) throw new Error(`Gladia session request returned HTTP ${response.status}.`);
   const { url } = await response.json();
-  if (typeof url !== "string" || !url.startsWith("wss://")) throw new Error("Gladia returned no usable session.");
+  if (typeof url !== "string" || !/^wss:\/\/([\w-]+\.)*gladia\.io\//.test(url)) throw new Error("Gladia returned no usable session.");
   return url;
 }
 
