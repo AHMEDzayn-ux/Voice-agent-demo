@@ -1,0 +1,10 @@
+**/node_modules
+bench/results
+**/.env
+**/.env.*
+.git
+.vercel
+docs
+api
+lib
+test

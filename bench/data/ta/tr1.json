@@ -1,0 +1,18 @@
+{
+  "intents": [
+    "check_balance",
+    "check_card_limit"
+  ],
+  "slots": {
+    "account_type": "savings",
+    "account_number": "00777248",
+    "nic": "981234567V"
+  },
+  "critical": [
+    "account_number",
+    "nic"
+  ],
+  "must_not": {
+    "account_number": "00777249"
+  }
+}

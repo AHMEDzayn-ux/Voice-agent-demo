@@ -5,14 +5,16 @@
   if (typeof module === "object" && module.exports) module.exports = wire;
   else root.LiveWire = wire;
 })(globalThis, () => {
-  function connection(provider, token, setup, { language = "si", endpointing = 400 } = {}) {
+  // `apiKey` lets a server-side client (the benchmark runner) authenticate with a key instead of a
+  // short-lived browser token. The defaults keep the browser behaviour unchanged.
+  function connection(provider, token, setup, { language = "si", endpointing = 400, sampleRate = 16000, apiKey } = {}) {
     if (provider === "deepgram") {
       const url = new URL("wss://api.deepgram.com/v1/listen");
       for (const [key, value] of Object.entries({
-        model: "nova-3", language, encoding: "linear16", sample_rate: 16000,
+        model: "nova-3", language, encoding: "linear16", sample_rate: sampleRate,
         channels: 1, interim_results: true, endpointing, punctuate: true,
       })) url.searchParams.set(key, value);
-      return { url, protocols: ["bearer", token] };
+      return { url, protocols: apiKey ? ["token", apiKey] : ["bearer", token] };
     }
     if (provider === "openai") {
       return {
@@ -21,8 +23,9 @@
         setup: JSON.stringify({ type: "session.update", session: setup }),
       };
     }
-    const url = new URL("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained");
-    url.searchParams.set("access_token", token);
+    const service = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService";
+    const url = new URL(apiKey ? `${service}.BidiGenerateContent` : `${service}.BidiGenerateContentConstrained`);
+    url.searchParams.set(apiKey ? "key" : "access_token", apiKey || token);
     return { url, protocols: [], setup: JSON.stringify({ setup }) };
   }
 
@@ -35,10 +38,10 @@
     return btoa(raw);
   }
 
-  function audioPacket(provider, bytes) {
+  function audioPacket(provider, bytes, sampleRate = 16000) {
     if (provider === "deepgram") return bytes;
     const data = encode(bytes);
-    return JSON.stringify({ realtimeInput: { audio: { data, mimeType: "audio/pcm;rate=16000" } } });
+    return JSON.stringify({ realtimeInput: { audio: { data, mimeType: `audio/pcm;rate=${sampleRate}` } } });
   }
 
   function endPacket(provider) {

@@ -1,6 +1,12 @@
 .env
 .env.*
+!.env.example
 .vercel/
 node_modules/
 __pycache__/
 *.private.json
+
+# Benchmark runner
+bench/results/
+# Resampled copies the runner caches next to each clip (the native-rate clips are committed).
+bench/data/*/audio/*/*.*.wav

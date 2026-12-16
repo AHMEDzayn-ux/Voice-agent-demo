@@ -295,5 +295,5 @@
     };
   }
 
-  return { elapsed, score, diffWords, digitsChanged, numberRevisions, repeatedZeroRevisions, hasRepeatedZero, normalizeSpokenZeroPairs, observe, estimateCosts };
+  return { elapsed, score, distance, diffWords, digitsChanged, numberRevisions, repeatedZeroRevisions, hasRepeatedZero, normalizeSpokenZeroPairs, observe, estimateCosts };
 });

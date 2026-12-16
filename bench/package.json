@@ -1,0 +1,18 @@
+{
+  "name": "stt-benchmark-runner",
+  "private": true,
+  "description": "Headless streaming speech-to-text benchmark runner.",
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "engines": { "node": ">=22" },
+  "bin": { "stt-bench": "src/cli.js" },
+  "scripts": {
+    "test": "node --test",
+    "prepare-audio": "node src/cli.js prepare",
+    "bench": "node src/cli.js run"
+  },
+  "dependencies": {
+    "microsoft-cognitiveservices-speech-sdk": "^1.53.0",
+    "ws": "^8.18.0"
+  }
+}

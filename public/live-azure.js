@@ -1,6 +1,11 @@
 "use strict";
 
-(() => {
+// Loads in the browser as window.LiveAzure and in Node (the benchmark runner) through require().
+((root, factory) => {
+  const azure = factory();
+  if (typeof module === "object" && module.exports) module.exports = azure;
+  else root.LiveAzure = azure;
+})(globalThis, () => {
   const sdkUrl = "https://cdn.jsdelivr.net/npm/microsoft-cognitiveservices-speech-sdk@1.53.0/distrib/browser/microsoft.cognitiveservices.speech.sdk.bundle-min.js";
   const integrity = "sha384-YG0CfpDhvvBF6YvDNHgeAPtRBdnkEnbLtXyPhAfT+dB7uCoCZgcIruOnhmQhJQqv";
   let sdkRequest;
@@ -29,13 +34,13 @@
     return sdkRequest;
   }
 
-  function connect(sdk, { token, region }, { signal, onText, onError, locale = "si-LK", silenceMs = 400 }) {
+  function connect(sdk, { token, region }, { signal, onText, onError, locale = "si-LK", silenceMs = 400, sampleRate = 16000 }) {
     signal.throwIfAborted();
     const config = sdk.SpeechConfig.fromAuthorizationToken(token, region);
     config.speechRecognitionLanguage = locale;
     config.outputFormat = sdk.OutputFormat.Detailed;
     config.setProperty(sdk.PropertyId.Speech_SegmentationSilenceTimeoutMs, String(silenceMs));
-    const stream = sdk.AudioInputStream.createPushStream(sdk.AudioStreamFormat.getWaveFormatPCM(16000, 16, 1));
+    const stream = sdk.AudioInputStream.createPushStream(sdk.AudioStreamFormat.getWaveFormatPCM(sampleRate, 16, 1));
     const recognizer = new sdk.SpeechRecognizer(config, sdk.AudioConfig.fromStreamInput(stream));
     let resolveDrain;
     const drained = new Promise((resolve) => { resolveDrain = resolve; });
@@ -105,5 +110,5 @@
     });
   }
 
-  window.LiveAzure = { prepare, connect };
-})();
+  return { prepare, connect };
+});

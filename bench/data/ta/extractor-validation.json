@@ -1,0 +1,288 @@
+{
+  "model": "gemini-3.5-flash",
+  "fingerprint": "0bcb1c0a6c3f",
+  "prompt_version": "v1",
+  "results": [
+    {
+      "clip": "tr1",
+      "output": {
+        "intents": [
+          "check_balance",
+          "check_card_limit"
+        ],
+        "slots": {
+          "account_type": "savings",
+          "account_number": "0077748",
+          "nic": "981234567V",
+          "source_account": null,
+          "beneficiary_name": null,
+          "amount": null,
+          "transfer_date": null,
+          "transfer_time": null,
+          "notification_phone": null,
+          "channel": null,
+          "disputed_amount": null,
+          "reference_number": null,
+          "branch_location": null,
+          "day": null,
+          "confirmation": null
+        }
+      },
+      "speech": true,
+      "intent_correct": true,
+      "expected_intents": [
+        "check_balance",
+        "check_card_limit"
+      ],
+      "intents": [
+        "check_balance",
+        "check_card_limit"
+      ],
+      "slots_correct": 2,
+      "slots_total": 3,
+      "critical_correct": 1,
+      "critical_total": 2,
+      "slot_results": [
+        {
+          "slot": "account_type",
+          "expected": "savings",
+          "got": "savings",
+          "correct": true
+        },
+        {
+          "slot": "account_number",
+          "expected": "00777248",
+          "got": "0077748",
+          "correct": false
+        },
+        {
+          "slot": "nic",
+          "expected": "981234567V",
+          "got": "981234567V",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "clip": "tr2",
+      "output": {
+        "intents": [
+          "fund_transfer"
+        ],
+        "slots": {
+          "account_type": null,
+          "account_number": null,
+          "nic": null,
+          "source_account": "current",
+          "beneficiary_name": "Suresh Kumar",
+          "amount": 475000,
+          "transfer_date": "tomorrow",
+          "transfer_time": "10:30",
+          "notification_phone": "077224568",
+          "channel": null,
+          "disputed_amount": null,
+          "reference_number": null,
+          "branch_location": null,
+          "day": null,
+          "confirmation": null
+        }
+      },
+      "speech": true,
+      "intent_correct": true,
+      "expected_intents": [
+        "fund_transfer"
+      ],
+      "intents": [
+        "fund_transfer"
+      ],
+      "slots_correct": 5,
+      "slots_total": 6,
+      "critical_correct": 2,
+      "critical_total": 3,
+      "slot_results": [
+        {
+          "slot": "source_account",
+          "expected": "current",
+          "got": "current",
+          "correct": true
+        },
+        {
+          "slot": "beneficiary_name",
+          "expected": "Suresh Kumar",
+          "got": "Suresh Kumar",
+          "correct": true
+        },
+        {
+          "slot": "amount",
+          "expected": 475000,
+          "got": 475000,
+          "correct": true
+        },
+        {
+          "slot": "transfer_date",
+          "expected": "tomorrow",
+          "got": "tomorrow",
+          "correct": true
+        },
+        {
+          "slot": "transfer_time",
+          "expected": "10:30",
+          "got": "10:30",
+          "correct": true
+        },
+        {
+          "slot": "notification_phone",
+          "expected": "0772245678",
+          "got": "077224568",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "clip": "tr3",
+      "output": {
+        "intents": [
+          "register_complaint"
+        ],
+        "slots": {
+          "account_type": null,
+          "account_number": null,
+          "nic": "199812304567",
+          "source_account": null,
+          "beneficiary_name": null,
+          "amount": null,
+          "transfer_date": null,
+          "transfer_time": null,
+          "notification_phone": null,
+          "channel": "ATM",
+          "disputed_amount": 25000,
+          "reference_number": "TXN90045",
+          "branch_location": null,
+          "day": null,
+          "confirmation": null
+        }
+      },
+      "speech": true,
+      "intent_correct": false,
+      "expected_intents": [
+        "check_transaction_status",
+        "register_complaint"
+      ],
+      "intents": [
+        "register_complaint"
+      ],
+      "slots_correct": 4,
+      "slots_total": 4,
+      "critical_correct": 3,
+      "critical_total": 3,
+      "slot_results": [
+        {
+          "slot": "channel",
+          "expected": "ATM",
+          "got": "ATM",
+          "correct": true
+        },
+        {
+          "slot": "disputed_amount",
+          "expected": 25000,
+          "got": 25000,
+          "correct": true
+        },
+        {
+          "slot": "reference_number",
+          "expected": "TXN90045",
+          "got": "TXN90045",
+          "correct": true
+        },
+        {
+          "slot": "nic",
+          "expected": "199812304567",
+          "got": "199812304567",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "clip": "tr4",
+      "output": {
+        "intents": [
+          "branch_inquiry",
+          "out_of_scope"
+        ],
+        "slots": {
+          "account_type": null,
+          "account_number": null,
+          "nic": null,
+          "source_account": null,
+          "beneficiary_name": null,
+          "amount": null,
+          "transfer_date": null,
+          "transfer_time": null,
+          "notification_phone": null,
+          "channel": null,
+          "disputed_amount": null,
+          "reference_number": null,
+          "branch_location": "Jaffna",
+          "day": "Saturday",
+          "confirmation": true
+        }
+      },
+      "speech": true,
+      "intent_correct": true,
+      "expected_intents": [
+        "branch_inquiry",
+        "out_of_scope"
+      ],
+      "intents": [
+        "branch_inquiry",
+        "out_of_scope"
+      ],
+      "slots_correct": 3,
+      "slots_total": 3,
+      "critical_correct": 2,
+      "critical_total": 2,
+      "slot_results": [
+        {
+          "slot": "branch_location",
+          "expected": "Jaffna",
+          "got": "Jaffna",
+          "correct": true
+        },
+        {
+          "slot": "day",
+          "expected": "Saturday",
+          "got": "Saturday",
+          "correct": true
+        },
+        {
+          "slot": "confirmation",
+          "expected": true,
+          "got": true,
+          "correct": true
+        }
+      ]
+    },
+    {
+      "clip": "tr5",
+      "output": {
+        "intents": [
+          "none"
+        ],
+        "slots": {}
+      },
+      "speech": false,
+      "intent_correct": true,
+      "expected_intents": [
+        "none"
+      ],
+      "intents": [
+        "none"
+      ],
+      "slots_correct": 0,
+      "slots_total": 0,
+      "critical_correct": 0,
+      "critical_total": 0,
+      "slot_results": []
+    }
+  ]
+}
