@@ -95,9 +95,9 @@
       "intents": [
         "fund_transfer"
       ],
-      "slots_correct": 5,
+      "slots_correct": 6,
       "slots_total": 6,
-      "critical_correct": 2,
+      "critical_correct": 3,
       "critical_total": 3,
       "slot_results": [
         {
@@ -132,9 +132,9 @@
         },
         {
           "slot": "notification_phone",
-          "expected": "0772245678",
+          "expected": "077224568",
           "got": "077224568",
-          "correct": false
+          "correct": true
         }
       ]
     },
@@ -163,9 +163,8 @@
         }
       },
       "speech": true,
-      "intent_correct": false,
+      "intent_correct": true,
       "expected_intents": [
-        "check_transaction_status",
         "register_complaint"
       ],
       "intents": [

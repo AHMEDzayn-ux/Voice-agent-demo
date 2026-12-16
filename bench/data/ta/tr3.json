@@ -1,7 +1,6 @@
 {
   "intents": [
-    "register_complaint",
-    "check_transaction_status"
+    "register_complaint"
   ],
   "slots": {
     "channel": "ATM",

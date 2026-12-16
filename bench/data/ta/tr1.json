@@ -13,6 +13,6 @@
     "nic"
   ],
   "must_not": {
-    "account_number": "00777249"
+    "account_number": "0077249"
   }
 }
