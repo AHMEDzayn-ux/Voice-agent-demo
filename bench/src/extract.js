@@ -6,6 +6,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { readJsonLines } = require("./jsonl");
+const { primaryReference } = require("../../public/demo-core.js");
 
 const PROMPT_VERSION = "v2";
 
@@ -152,7 +153,8 @@ async function validate({ config, env, root }) {
   const llm = extractor(config, env);
   const results = [];
   for (const clip of config.clips) {
-    const text = fs.readFileSync(path.join(dataDir, `${clip}.txt`), "utf8").trim();
+    // The extractor reads plain text: the first of any accepted spellings.
+    const text = primaryReference(fs.readFileSync(path.join(dataDir, `${clip}.txt`), "utf8").trim());
     const output = await llm.extract(text);
     results.push({ clip, output, ...score(config, labels[clip], output) });
   }

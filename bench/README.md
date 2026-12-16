@@ -28,7 +28,7 @@ Each language has a folder `data/<lang>/`:
 | Path | Contents |
 |---|---|
 | `source/` | The original recordings (`tr1.mp4` ... `tr5.mp4`). |
-| `trN.txt` | The reference transcript. Used for CER. |
+| `trN.txt` | The reference transcript, used for CER. Braces list accepted spellings of the same speech, such as `{savings\|சேவிங்ஸ்}` or `{பூஜ்ஜியம் ஏழு\|07}`. CER uses the spelling closest to each transcript, so English words in either script and numbers in words or digits all count as correct. The extraction check reads the first spelling. |
 | `trN.json` | The intent and slot labels. Used for Checkpoint 2. |
 | `audio/<variation>/trN.wav` | The prepared audio: `original` (16 kHz), `telephony` and `telephony_noise` (8 kHz). |
 | `timing.json` | Speech start, speech end, pauses, noise gain and codec delay for each clip. |

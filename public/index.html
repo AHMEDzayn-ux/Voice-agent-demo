@@ -121,7 +121,7 @@
         </div>
         <p id="live-review-note" class="stage-meta" role="status">Run a live test to compare results.</p>
         <div class="review-grid" role="region" aria-label="Live transcripts compared with the exact transcript">
-          <article class="stage"><h3><label for="live-reference">Exact transcript</label></h3><textarea class="stage-output review-reference" id="live-reference" lang="si" maxlength="12000" placeholder="Paste the exact wording. For a mic test, paste it after the run."></textarea></article>
+          <article class="stage"><h3><label for="live-reference">Exact transcript</label></h3><p class="stage-meta" id="live-reference-help">Braces list accepted spellings, such as {savings|சேவிங்ஸ்}. Each model is scored against the one it wrote.</p><textarea aria-describedby="live-reference-help" class="stage-output review-reference" id="live-reference" lang="si" maxlength="12000" placeholder="Paste the exact wording. For a mic test, paste it after the run."></textarea></article>
           <article class="stage"><h3>Raw</h3><div id="live-review-raw" class="stage-output" lang="si" tabindex="0"></div><p id="live-review-raw-score" class="stage-score"></p></article>
           <article class="stage">
             <h3>LLM cleanup</h3>

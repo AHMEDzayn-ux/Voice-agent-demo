@@ -2,7 +2,7 @@
 
 // Checkpoint 1 metrics, computed from one attempt's timestamped events.
 // All times are milliseconds from the moment the first audio chunk was sent.
-const { distance } = require("../../public/demo-core.js");
+const { distance, resolveReference } = require("../../public/demo-core.js");
 
 const INVISIBLE = /[​-‍⁠﻿]/gu;
 
@@ -20,8 +20,9 @@ function characters(text) {
   return Array.from(normalize(text).replace(/\s+/gu, ""));
 }
 
+// The reference may list accepted spellings as {savings|சேவிங்ஸ்}; the one closest to the transcript is scored.
 function cer(reference, hypothesis) {
-  const expected = characters(reference);
+  const expected = characters(resolveReference(reference, hypothesis || ""));
   if (!expected.length) return null;
   return distance(expected, characters(hypothesis)) / expected.length;
 }

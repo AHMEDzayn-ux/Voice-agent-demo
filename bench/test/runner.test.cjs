@@ -134,3 +134,16 @@ test("the summary excludes warm-up rounds and flags network-limited attempts", (
   assert.equal(row.slot_accuracy, 2 / 3);
   assert.equal(row.entity_exact, 1);
 });
+
+test("accepted spellings: either script or digits score as correct, per word", () => {
+  const { cer } = require("../src/metrics.js");
+  const { resolveReference, primaryReference } = require("../../public/demo-core.js");
+  const reference = "என்ர {savings|சேவிங்ஸ்} {account|அக்கவுண்ட்} {number|நம்பர்} {பூஜ்ஜியம் ஏழு|07}.";
+  assert.equal(cer(reference, "என்ர savings account number 07"), 0);
+  assert.equal(cer(reference, "என்ர சேவிங்ஸ் அக்கவுண்ட் நம்பர் பூஜ்ஜியம் ஏழு"), 0);
+  assert.equal(cer(reference, "என்ர savings அக்கவுண்ட் number 0 7"), 0);
+  assert.equal(resolveReference(reference, "என்ர savings அக்கவுண்ட் number 07"), "என்ர savings அக்கவுண்ட் number 07.");
+  assert.equal(primaryReference(reference), "என்ர savings account number பூஜ்ஜியம் ஏழு.");
+  assert.ok(cer(reference, "என்ர savings account number 08") > 0);
+  assert.equal(resolveReference("no lists here", "x"), "no lists here");
+});

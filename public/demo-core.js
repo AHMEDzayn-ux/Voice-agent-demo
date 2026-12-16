@@ -39,7 +39,78 @@
     return previous[actual.length];
   }
 
+  // A reference may list accepted spellings of one stretch of speech as {savings|சேவிங்ஸ்}: a code-switched word
+  // in either script, or a number in words or digits. resolveReference keeps, for each list, the spelling that
+  // best matches the transcript, so a model is not penalized for the script or number style it writes in.
+  const alternativeGroup = /\{([^{}]*)\}/gu;
+
+  function primaryReference(reference) {
+    return (reference || "").replace(alternativeGroup, (_, options) => options.split("|")[0]);
+  }
+
+  function resolveReference(reference, output) {
+    if (!reference || !/\{[^{}]*\}/u.test(reference)) return reference;
+    const key = (text) => Array.from(text.normalize("NFC").replace(/[\u200B-\u200D\u2060\uFEFF]/gu, "").toLowerCase()
+      .replace(/[\p{P}\p{S}\s]+/gu, ""));
+    const segments = [];
+    let last = 0;
+    for (const match of reference.matchAll(alternativeGroup)) {
+      if (match.index > last) segments.push([reference.slice(last, match.index)]);
+      segments.push(match[1].split("|"));
+      last = match.index + match[0].length;
+    }
+    if (last < reference.length) segments.push([reference.slice(last)]);
+    const actual = key(output || "");
+    const width = actual.length + 1;
+    let row = Int32Array.from({ length: width }, (_, j) => j);
+    // Edit-distance rows through each spelling; the row after a list is the best of its spellings.
+    const traces = segments.map((options) => {
+      const paths = options.map((option) => {
+        const expected = key(option);
+        const rows = [row];
+        for (const letter of expected) {
+          const previous = rows.at(-1);
+          const next = new Int32Array(width);
+          next[0] = previous[0] + 1;
+          for (let j = 1; j < width; j++) {
+            next[j] = Math.min(next[j - 1] + 1, previous[j] + 1, previous[j - 1] + Number(letter !== actual[j - 1]));
+          }
+          rows.push(next);
+        }
+        return { expected, rows };
+      });
+      const best = new Int32Array(width);
+      const choice = new Uint16Array(width);
+      for (let j = 0; j < width; j++) {
+        best[j] = paths[0].rows.at(-1)[j];
+        for (let k = 1; k < paths.length; k++) {
+          const value = paths[k].rows.at(-1)[j];
+          if (value < best[j]) [best[j], choice[j]] = [value, k];
+        }
+      }
+      row = best;
+      return { options, paths, choice };
+    });
+    // Walk back along the cheapest alignment to see which spelling each list used.
+    const chosen = [];
+    let j = actual.length;
+    for (const { options, paths, choice } of traces.reverse()) {
+      const k = choice[j];
+      chosen.push(options[k]);
+      const { expected, rows } = paths[k];
+      let i = expected.length;
+      while (i > 0) {
+        const cell = rows[i][j];
+        if (j > 0 && cell === rows[i - 1][j - 1] + Number(expected[i - 1] !== actual[j - 1])) { i--; j--; }
+        else if (cell === rows[i - 1][j] + 1) i--;
+        else j--;
+      }
+    }
+    return chosen.reverse().join("");
+  }
+
   function score(reference, output) {
+    reference = resolveReference(reference, output);
     const words = normalizedWords(reference);
     const observed = normalizedWords(output);
     const letters = characters(words);
@@ -51,6 +122,7 @@
   }
 
   function diffWords(reference, output) {
+    reference = resolveReference(reference, output);
     const tokenize = (text) => [...text.matchAll(/[^\s\p{P}]+/gu)].map((match) => ({
       text: match[0], start: match.index, normalized: match[0].normalize("NFC").toLowerCase(),
     }));
@@ -296,5 +368,5 @@
     };
   }
 
-  return { elapsed, score, distance, diffWords, digitsChanged, numberRevisions, repeatedZeroRevisions, hasRepeatedZero, normalizeSpokenZeroPairs, observe, estimateCosts };
+  return { elapsed, score, distance, diffWords, resolveReference, primaryReference, digitsChanged, numberRevisions, repeatedZeroRevisions, hasRepeatedZero, normalizeSpokenZeroPairs, observe, estimateCosts };
 });
