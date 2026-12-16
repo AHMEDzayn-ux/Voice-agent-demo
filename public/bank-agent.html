@@ -11,7 +11,6 @@
   <script src="live-wire.js" defer></script>
   <script src="live-azure.js" defer></script>
   <script src="bank-audio.js?v=spoken-reply" defer></script>
-  <script src="assets/references.js" defer></script>
   <script src="recorded-scenarios.js" defer></script>
   <script src="bank-agent.js?v=spoken-reply-labels" defer></script>
 </head>
@@ -25,7 +24,6 @@
       <nav class="masthead-nav" aria-label="Pages">
         <a class="page-link" href="index.html#live">Live test</a>
         <a class="page-link" href="bank-agent.html" aria-current="page">Banking agent</a>
-        <a class="page-link" href="next-steps.html">Next steps</a>
       </nav>
     </div>
   </header>
@@ -40,11 +38,7 @@
     <section class="bank-controls console" aria-label="Demo setup">
       <div class="bank-selects">
         <div class="clip-select"><label for="bank-scenario">Caller source</label><select id="bank-scenario">
-          <optgroup label="Recorded calls">
-            <option value="urban_fast">Fast urban · missing card payment</option>
-            <option value="southern_accent">Southern · internet outage</option>
-            <option value="upcountry_accent">Upcountry · prescription delivery</option>
-          </optgroup>
+          <optgroup id="bank-recorded-sources" label="Recorded calls" hidden></optgroup>
           <optgroup label="Generated caller samples">
             <option value="balance">Balance · pauses and corrected digits</option>
             <option value="dispute">Missing payment · short sample</option>

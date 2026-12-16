@@ -130,8 +130,7 @@ module.exports = async function liveIntent(request, response) {
 
 async function predict(provider, { groqKey, googleKey, prompt, transcript, maxTokens, includeCleanup, includeFields, text }) {
     const groq = provider === "groq";
-    const geminiModel = process.env.GEMINI_INTENT_MODEL === "gemini-3.8-flash" ? "gemini-3.8-flash" : "gemini-3.5-flash-lite";
-    const model = groq ? "qwen/qwen3.8-27b" : geminiModel;
+    const model = groq ? "qwen/qwen3.8-27b" : "gemini-3.5-flash-lite";
     const url = groq ? "https://api.groq.com/openai/v1/chat/completions"
       : `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
     const auth = groq ? { Authorization: `Bearer ${groqKey}` } : { "x-goog-api-key": googleKey };
@@ -142,15 +141,12 @@ async function predict(provider, { groqKey, googleKey, prompt, transcript, maxTo
     } : {
       systemInstruction: { parts: [{ text: prompt }] },
       contents: [{ parts: [{ text: transcript }] }],
-      generationConfig: { temperature: 0, thinkingConfig: { thinkingLevel: geminiModel === "gemini-3.8-flash" ? "LOW" : "MINIMAL" }, maxOutputTokens: maxTokens,
+      generationConfig: { temperature: 0, thinkingConfig: { thinkingLevel: "MINIMAL" }, maxOutputTokens: maxTokens,
         ...(includeFields ? { responseMimeType: "application/json" } : {}) },
     };
-    const configuredTimeout = Number(process.env.GEMINI_INTENT_TIMEOUT_MS);
-    const timeout = includeCleanup && !groq && configuredTimeout >= 10000 && configuredTimeout <= 45000
-      ? Math.trunc(configuredTimeout) : includeCleanup ? 10000 : includeFields ? 7500 : 4500;
     const result = await fetch(url, {
       method: "POST", headers: { "Content-Type": "application/json", ...auth },
-      body: JSON.stringify(body), signal: AbortSignal.timeout(timeout),
+      body: JSON.stringify(body), signal: AbortSignal.timeout(includeCleanup ? 10000 : includeFields ? 7500 : 4500),
     });
     if (!result.ok) {
       throw Object.assign(new Error(), { status: result.status, publicMessage: `${model} returned HTTP ${result.status}.` });

@@ -1,13 +1,6 @@
 "use strict";
 
 (() => {
-  const expected = Object.freeze({
-    code_switch: "internet_uses",
-    urban_fast: "payment_dispute",
-    southern_accent: "internet_outage_technician",
-    pause_and_talk: "public_healthcare_preferences",
-    upcountry_accent: "prescription_delivery",
-  });
   const labels = Object.freeze({
     internet_uses: "Explain why they use the internet",
     payment_dispute: "Dispute a card payment that was debited but did not reach the merchant",
@@ -78,7 +71,7 @@
     return text.replace(/\s+/g, "_");
   }
 
-  const taxonomy = { expected, labels, slots, normalizeSlot };
+  const taxonomy = { labels, slots, normalizeSlot };
   if (typeof module === "object" && module.exports) module.exports = taxonomy;
   else window.IntentLabels = taxonomy;
 })();

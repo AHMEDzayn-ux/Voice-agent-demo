@@ -21,8 +21,8 @@
   const cleanupContextLimit = 480;
   const intentPreviewInterval = 8000;
   const maxIntentPreviews = 3;
-  const { expected: expectedIntents, labels: intentLabels, normalizeSlot } = window.IntentLabels;
-  const semanticReferences = window.SLU_REFERENCES || {};
+  const { labels: intentLabels, normalizeSlot } = window.IntentLabels;
+  const { groups = {}, recordings = [] } = window.RecordedScenarios || {};
   const fieldLabels = {
     nic: "Final NIC", nic_suffix: "Corrected NIC ending", phone: "Phone number", account: "Account number", amount_lkr: "Amount (LKR)",
     email: "Email address", delivery_before: "Delivery deadline (before)", old_road_matara_bridge: "Matara Old Road near bridge",
@@ -34,25 +34,13 @@
   const reviewPanel = get("live-review");
   const reviewProvider = get("live-review-provider");
   const localFileId = "local-file";
-  const telephoneAssets = { pause_and_talk: "pause", code_switch: "code" };
-  const recordings = (window.DEMO_DATA?.clips || []).flatMap(({ id, scenario, condition, scenarioLabel, label, audio }) => {
-    const conditionLabel = condition === "g711_alaw" ? "Telephone (G.711 A-law)" : label;
-    const clip = { id, label: `${scenarioLabel} · ${conditionLabel}`, audio };
-    const prefix = telephoneAssets[scenario];
-    if (condition !== "g711_alaw" || !prefix) return [clip];
-    return [clip, ...["fan", "office"].map((noise) => ({
-      id: `${scenario}/phone_${noise}`,
-      label: `${scenarioLabel} · Telephone + ${noise} noise`,
-      audio: `assets/${prefix}-phone-${noise}.wav`,
-    }))];
-  }).concat(window.RecordedScenarios.recordings);
   let localFile = null;
   let current = null;
   let lastRun = null;
   let configuredFeeds;
   let discovering = false;
   let renderedNumberReview;
-  const references = new Map(Object.entries(window.DEMO_REFERENCES || {}));
+  const references = new Map(Object.entries(groups).map(([id, group]) => [id, group.transcript || ""]));
   let selectedReference;
 
   const make = (tag, value, classes) => {
@@ -403,8 +391,8 @@
     const selected = recordingSelect.value;
     const run = current || (lastRun?.recordingId === selected ? lastRun : null);
     const scenario = selected.split("/")[0];
-    const expected = run ? run.intent.expected : expectedIntents[scenario];
-    const reference = run ? run.intent.reference : semanticReferences[scenario] || {};
+    const expected = run ? run.intent.expected : groups[scenario]?.intent;
+    const reference = run ? run.intent.reference : groups[scenario]?.fields || {};
     const referenceFields = get("live-slu-reference-fields");
     get("live-slu-reference-details").hidden = !expected || !Object.keys(reference).length;
     if (referenceFields.values !== reference) {
@@ -1137,6 +1125,7 @@
     }
     cancelCleanup(lastRun);
     cancelIntent(lastRun);
+    const group = mode === "recording" && clip ? groups[clip.id.split("/")[0]] : null;
     if (mode === "mic") references.delete("microphone");
     const run = {
       started: null, stopping: false, sockets: {}, ready: new Set(), failed: new Set(),
@@ -1147,8 +1136,8 @@
       pipeline: Object.fromEntries(Object.keys(providers).map((provider) => [provider, { parts: new Map(), pending: [], interims: new Map() }])),
       cleanupRequests: new Map(),
       recordingId: mode === "recording" ? selected : null,
-      intent: { expected: mode === "recording" && clip ? expectedIntents[clip.id.split("/")[0]] : null,
-        reference: clip && mode === "recording" ? semanticReferences[clip.id.split("/")[0]] || {} : {},
+      intent: { expected: group?.intent ?? null,
+        reference: group?.fields || {},
         results: {}, expanded: new Set() },
       referenceKey: mode === "mic" ? "microphone" : recordingReferenceKey(),
       recordingLabel: mode === "mic" ? "Microphone recording" : file?.name || clip.label,

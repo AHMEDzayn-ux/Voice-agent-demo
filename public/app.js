@@ -9,7 +9,8 @@ const audio = el("audio");
 const canvas = el("wave");
 const slider = el("position");
 const shown = new Map();
-const references = new Map(Object.entries(window.DEMO_REFERENCES || {}));
+const references = new Map();
+let replayClips = [];
 const core = window.BenchmarkCore;
 let clip;
 let timelineEnd = 0;
@@ -123,6 +124,7 @@ function scoreLabel(reference, result, ready) {
 }
 
 function updateLab(time, force = false) {
+  if (!clip) return;
   const provider = el("cleanup-provider").value;
   const observed = core.observe(clip.events[provider], time);
   const captured = clip.cleanup[provider];
@@ -205,7 +207,8 @@ function refresh() {
 function chooseClip(id) {
   audio.pause();
   tail = null;
-  clip = window.DEMO_DATA.clips.find((item) => item.id === id);
+  clip = replayClips.find((item) => item.id === id);
+  if (!clip) return;
   timelineEnd = clip.complete + Math.max(0, ...Object.values(clip.cleanup).map((item) => item?.text ? item.seconds : 0));
   audio.src = clip.audio;
   slider.max = String(timelineEnd);
@@ -220,6 +223,7 @@ function chooseClip(id) {
 }
 
 async function togglePlayback() {
+  if (!clip) return;
   if (isPlaying()) {
     if (tail) tail = { seconds: position(), startedAt: null };
     else audio.pause();
@@ -244,6 +248,7 @@ async function togglePlayback() {
 }
 
 function seek(time) {
+  if (!clip) return;
   const playing = isPlaying();
   if (time >= clip.duration) {
     audio.pause();
@@ -320,143 +325,6 @@ function setupViews() {
   }
   window.addEventListener("hashchange", () => activate(fromHash()));
   activate(fromHash());
-}
-
-function median(values) {
-  const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
-  if (!sorted.length) return null;
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-}
-
-function renderMetrics(data) {
-  const definitions = [["first", "First text"], ["final", "First final text"]];
-  const values = definitions.map(([key]) => providers.map((p) => median(data.calls.map((call) => call[p.id][key]))));
-  const scale = Math.max(1000, ...values.flat().filter(Number.isFinite));
-  definitions.forEach(([, label], index) => {
-    const card = element("article", null, "metric");
-    card.append(element("h3", label));
-    providers.forEach((p, side) => {
-      const row = element("div", null, `metric-line ${p.id}`);
-      const value = values[index][side];
-      row.append(element("span", p.label), element("strong", latency(value)));
-      const track = element("div", null, "bar-track");
-      track.setAttribute("aria-hidden", "true");
-      const bar = element("span", null, "bar");
-      bar.style.width = `${Math.max(0, value) / scale * 100}%`;
-      track.append(bar);
-      row.append(track);
-      card.append(row);
-    });
-    el("metrics").append(card);
-  });
-  el("interim-lag").textContent = `${data.interimLag.median} ms`;
-  el("interim-context").textContent = `Median audio backlog across ${data.interimLag.events} interim events. The 95th percentile was ${data.interimLag.p95} ms.`;
-  for (const call of data.calls) {
-    const row = element("tr", null);
-    const heading = element("th", call.name);
-    heading.scope = "row";
-    row.append(heading);
-    for (const key of ["first", "final"]) {
-      for (const p of providers) row.append(element("td", latency(call[p.id][key])));
-    }
-    row.append(element("td", latency(call.gemini.sinhala)));
-    el("call-rows").append(row);
-  }
-}
-
-function renderIntentPilot(pilot) {
-  if (!pilot?.cases?.length) return;
-  const modelNames = {
-    deepgram: "Deepgram Nova-3", gemini: "Gemini Live", azure: "Azure Speech",
-    openai: "GPT Live Transcribe", groq: "Groq Whisper",
-  };
-  const recovered = (result) => Object.values(result.details || {}).filter((field) => field.correct).length;
-  const firstText = (result) => latency(Number.isFinite(result.firstSeconds) ? result.firstSeconds * 1000 : null);
-  const scenario = el("intent-case");
-
-  function showEvidence() {
-    const picked = pilot.cases.find((entry) => entry.id === scenario.value);
-    const player = el("intent-audio");
-    player.src = picked.audio;
-    el("intent-expected").textContent = `Caller’s goal · ${picked.goal}`;
-    const body = el("intent-rows");
-    body.replaceChildren();
-    for (const result of picked.results) {
-      const row = element("tr", null);
-      const heading = element("th", modelNames[result.provider]);
-      heading.scope = "row";
-      const tested = typeof result.intentCorrect === "boolean";
-      const verdict = tested ? result.intentCorrect ? "Yes" : "Missed" : "Unavailable";
-      row.append(heading, element("td", verdict),
-        element("td", tested ? `${recovered(result)}/${picked.fields.length}` : "—"),
-        element("td", firstText(result)));
-      const evidence = element("td", null);
-      if (tested) {
-        const checks = element("details", null);
-        checks.append(element("summary", result.summary || "Field checks"));
-        if (!result.intentCorrect) {
-          const message = result.detectedGoal === "no clear goal" ? "The agent found no clear goal." : `The agent chose ${result.detectedGoal}.`;
-          checks.append(element("p", message, "stage-meta"));
-        }
-        const fields = element("ul", null, "pilot-evidence-list");
-        for (const field of picked.fields) {
-          const check = result.details[field.id];
-          const item = element("li", `${check.correct ? "Recovered" : "Missed"} · ${field.label}`, check.correct ? null : "missed");
-          if (typeof check.expected === "string") {
-            item.append(element("small", `Expected ${check.expected} · Agent read ${check.actual ?? "nothing clear"}`));
-          }
-          fields.append(item);
-        }
-        checks.append(fields);
-        const transcript = element("details", null);
-        const raw = element("p", result.transcript, "pilot-raw");
-        raw.lang = "si";
-        transcript.append(element("summary", "Raw transcript"), raw);
-        checks.append(transcript);
-        evidence.append(checks);
-      } else {
-        evidence.textContent = result.status;
-      }
-      row.append(evidence);
-      body.append(row);
-    }
-  }
-
-  for (const entry of pilot.cases) {
-    const option = element("option", entry.label);
-    option.value = entry.id;
-    scenario.append(option);
-    const row = element("tr", null);
-    const heading = element("th", null);
-    heading.scope = "row";
-    const link = element("button", entry.label, "pilot-case-link");
-    link.type = "button";
-    link.addEventListener("click", () => {
-      scenario.value = entry.id;
-      const panel = el("intent-evidence");
-      panel.open = true;
-      showEvidence();
-      panel.scrollIntoView?.({ block: "nearest" });
-    });
-    heading.append(link);
-    const eligible = entry.results.filter((result) => result.intentCorrect);
-    const mostDetails = Math.max(0, ...eligible.map(recovered));
-    const leaders = eligible.filter((result) => recovered(result) === mostDetails);
-    const best = element("td", null);
-    const noLeaders = entry.results.some((result) => result.intentCorrect === false) ? "Goal missed" : "No scored results";
-    best.append(element("strong", leaders.length ? leaders.map((result) => modelNames[result.provider]).join(", ") : noLeaders));
-    if (leaders.length) best.append(element("small", `Goal understood · ${mostDetails}/${entry.fields.length} details`));
-    if (entry.finding) best.append(element("small", entry.finding));
-    const fastest = entry.results.filter((result) => typeof result.intentCorrect === "boolean" && Number.isFinite(result.firstSeconds))
-      .sort((a, b) => a.firstSeconds - b.firstSeconds)[0];
-    row.append(heading, best, element("td", fastest ? `${modelNames[fastest.provider]} · ${firstText(fastest)}` : "—"));
-    el("intent-summary").append(row);
-  }
-  scenario.value = pilot.cases[0].id;
-  scenario.addEventListener("change", showEvidence);
-  showEvidence();
-  el("intent-method").textContent = pilot.method;
 }
 
 const costFields = {
@@ -542,13 +410,12 @@ function validatePrivatePack(pack) {
 
 setupViews();
 
-if (window.DEMO_DATA && core) {
-  const { clips, metrics } = window.DEMO_DATA;
+if (core) {
   const choices = el("clip");
   const scenarios = el("scenario");
   const fillScenarios = () => {
     scenarios.replaceChildren();
-    for (const [id, label] of new Map(clips.map((item) => [item.scenario, item.scenarioLabel]))) {
+    for (const [id, label] of new Map(replayClips.map((item) => [item.scenario, item.scenarioLabel]))) {
       const option = element("option", label);
       option.value = id;
       scenarios.append(option);
@@ -558,13 +425,18 @@ if (window.DEMO_DATA && core) {
   const changeScenario = () => {
     const previous = clip?.condition;
     choices.replaceChildren();
-    const available = clips.filter((item) => item.scenario === scenarios.value);
+    const available = replayClips.filter((item) => item.scenario === scenarios.value);
     for (const item of available) {
       const option = element("option", item.label);
       option.value = item.id;
       choices.append(option);
     }
     const active = available.find((item) => item.condition === previous) || available[0];
+    for (const id of ["play", "restart", "results", "position", "clip", "scenario", "reference"]) el(id).disabled = !active;
+    if (!active) {
+      el("player-status").textContent = "No replay recordings loaded. Choose a local replay file.";
+      return;
+    }
     choices.value = active.id;
     chooseClip(active.id);
   };
@@ -585,9 +457,8 @@ if (window.DEMO_DATA && core) {
         delete call.audioData;
         urls.push(call.audio);
       }
-      const visibleClips = clips.filter((entry) => !entry.id.startsWith("private/"));
-      clips.splice(0, clips.length, ...visibleClips, ...calls);
-      for (const id of references.keys()) if (id.startsWith("private/")) references.delete(id);
+      replayClips = calls;
+      references.clear();
       fillScenarios();
       scenarios.value = calls[0].scenario;
       changeScenario();
@@ -603,6 +474,7 @@ if (window.DEMO_DATA && core) {
   });
   el("cleanup-provider").addEventListener("change", () => updateLab(position(), true));
   el("reference").addEventListener("input", () => {
+    if (!clip) return;
     references.set(clip.scenario, el("reference").value);
     updateLab(position(), true);
   });
@@ -611,7 +483,7 @@ if (window.DEMO_DATA && core) {
   el("results").addEventListener("click", showResults);
   slider.addEventListener("input", () => seek(Number(slider.value)));
   audio.addEventListener("ended", () => {
-    if (tail) return;
+    if (!clip || tail) return;
     tail = { seconds: clip.duration, startedAt: performance.now() };
     el("player-status").textContent = "Audio finished. Replaying final transcript and cleanup events.";
     syncButton();
@@ -623,12 +495,11 @@ if (window.DEMO_DATA && core) {
   });
   window.addEventListener("resize", () => drawWave(position()));
   changeScenario();
-  renderMetrics(metrics);
 } else {
-  el("player-status").textContent = "The demo data could not be loaded.";
+  el("player-status").textContent = "Replay is unavailable.";
+  el("load-real").disabled = true;
   for (const id of ["play", "restart", "results", "position", "clip", "scenario"]) el(id).disabled = true;
 }
 for (const id of Object.values(costFields)) el(id).addEventListener("input", updateCost);
 for (const id of ["hosting-count", "hosting-monthly", "hosting-setup"]) el(id).addEventListener("input", updateHostingCost);
-renderIntentPilot(window.INTENT_BENCHMARK);
 updateCost();

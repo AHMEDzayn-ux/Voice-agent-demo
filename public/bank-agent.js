@@ -4,6 +4,10 @@
   const get = (id) => document.getElementById(`bank-${id}`);
   const { post, bytes, playVoiceStream, openRecognizer, prepareSample, playSample, listenForSpeech, createListeningCues } = window.BankAudio;
   const { groups, recordings } = window.RecordedScenarios;
+  const recordedSources = get("recorded-sources");
+  recordedSources.replaceChildren(...Object.entries(groups).filter(([id]) =>
+    recordings.some(entry => entry.scenario === id)).map(([id, group]) => new Option(group.label, id)));
+  recordedSources.hidden = !recordedSources.children.length;
   const configurations = ["scenario", "recording", "language", "stt", "tts"];
   const names = { azure: "Azure Speech", gemini: "Gemini 3.8 Live", "gemini-4-live": "Gemini 4 Live", deepgram: "Nova-3" };
   const voiceProviders = { "gemini-live": "gemini", "gemini-4-live": "gemini", azure: "azure", gemini: "gemini" };
@@ -73,7 +77,7 @@
     get("sample").hidden = microphone;
     get("sample-title").textContent = archived ? groups[scenario].label : demo?.label || "";
     get("sample-text").lang = archived ? "si" : labels[language];
-    get("sample-text").textContent = archived ? window.DEMO_REFERENCES[scenario] : demo?.text[language] || "";
+    get("sample-text").textContent = (archived ? groups[scenario].transcript : demo?.text[language]) || "";
     get("sample-audio").textContent = archived ? "Start recorded call" : "Start sample call";
     get("sample-text-action").textContent = archived ? "Use reference transcript" : "Use sample text";
     get("sample-note").textContent = archived
@@ -82,6 +86,7 @@
     for (const name of [...configurations, "sample-text-action", "send", "verify", "correct", "replay-voice", "demo-account", "confirm-slot"]) {
       get(name).disabled = Boolean(active);
     }
+    get("sample-text-action").disabled = Boolean(active) || (archived && !groups[scenario].transcript);
     get("sample-audio").disabled = Boolean(active) || microphone || (!archived && (!canUseStt() || !cloudVoiceForSample()));
     const offersMic = microphone || Boolean(session);
     get("mic").disabled = !offersMic || Boolean(active) || !canUseStt() || !navigator.mediaDevices?.getUserMedia;
@@ -592,7 +597,7 @@
     const { scenario, language } = settings();
     if (Object.hasOwn(groups, scenario)) {
       reset();
-      void textTurn(window.DEMO_REFERENCES[scenario], "Reference transcript", "si");
+      void textTurn(groups[scenario].transcript, "Reference transcript", "si");
     }
     else void textTurn(scenarios[scenario].text[language], "Sample text");
   });

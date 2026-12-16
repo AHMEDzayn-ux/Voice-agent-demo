@@ -12,7 +12,11 @@ const liveSession = require("../api/live-session.js");
 const { readAccount } = require("../lib/bank-demo.js");
 const publicFile = (name) => join(__dirname, "../public", name);
 const references = { window: {} };
-runInNewContext(readFileSync(publicFile("assets/references.js"), "utf8"), references);
+const sampleCalls = {
+  southern_accent: "My internet is down. Account number 0045-8892-10. Please send a technician at 09:30. Sorry, make it 10:30.",
+  upcountry_accent: "Please deliver my prescription. NIC 196523401189. Sorry, 196523401198. Phone number 071 458 9920. හෙට 11.00ට කලින් delivery කරන්න.",
+  urban_fast: "The credit card payment of රුපියල් 28,550 ක was debited but not received by the merchant. NIC 942561234V. Sorry, the last digits are 1235V.",
+};
 runInNewContext(readFileSync(publicFile("recorded-scenarios.js"), "utf8"), references);
 
 function response() {
@@ -152,7 +156,7 @@ test("a caller can confirm or correct a number and accept a slot by speaking", a
   assert.equal(capabilities.intent, "conversation");
   assert.match(capabilities.reply, /ගිණුමේ ශේෂය/);
   assert.equal(capabilities.tool, undefined);
-  const first = await turn(references.window.DEMO_REFERENCES.southern_accent);
+  const first = await turn(sampleCalls.southern_accent);
   assert.equal(first.confirmation, "0045889210");
   assert.match(first.reply, /Is that right\?/);
   const otherTopic = await turn("What are your branch hours?", first.session);
@@ -171,7 +175,7 @@ test("a caller can confirm or correct a number and accept a slot by speaking", a
   assert.match(booked.tool.result, /NET-DEMO-217-CONF/);
   const repeated = await turn("Yes.", booked.session);
   assert.notEqual(repeated.tool?.name, "confirm_demo_slot");
-  const clinic = await turn(references.window.DEMO_REFERENCES.upcountry_accent, undefined, "si");
+  const clinic = await turn(sampleCalls.upcountry_accent, undefined, "si");
   const corrected = await turn("No, it's 196523401198.", clinic.session, "si");
   assert.equal(corrected.confirmation, "196523401198");
   const verifiedClinic = await turn("ඔව්, ඒක හරි.", corrected.session, "si");
@@ -406,29 +410,23 @@ test("the model handles noisy audio checks in call context, then resumes the ser
   assert.match(lookup.reply, /67,425/);
 });
 
-test("the live and agent pickers use the same twelve recorded fixtures", () => {
+test("the dashboard and bank agent start with the same empty recording catalog", () => {
   const { groups, recordings } = references.window.RecordedScenarios;
+  assert.equal(Object.keys(groups).length, 0);
+  assert.equal(recordings.length, 0);
   const page = readFileSync(publicFile("bank-agent.html"), "utf8");
-  assert.match(page, /id="bank-recording"/);
+  assert.match(page, /id="bank-recorded-sources"/);
   assert.match(page, /recorded-scenarios\.js[\s\S]*bank-agent\.js/);
   assert.match(readFileSync(publicFile("index.html"), "utf8"), /recorded-scenarios\.js[\s\S]*live\.js/);
-  assert.equal(new Set(recordings.map((clip) => clip.id)).size, 12);
-  for (const scenario of Object.keys(groups)) {
-    assert.ok(page.includes(`value="${scenario}"`));
-    assert.ok(references.window.DEMO_REFERENCES[scenario]);
-    assert.equal(recordings.filter((clip) => clip.scenario === scenario).length, 4);
-  }
-  for (const clip of recordings) assert.ok(readFileSync(publicFile(clip.audio)).length > 1000);
 });
 
-test("recorded calls take separate confirmed paths and apply the spoken corrections", async (t) => {
+test("sample calls take separate confirmed paths and apply the spoken corrections", async (t) => {
   t.mock.method(globalThis, "fetch", async () => ({ ok: false, status: 429 }));
-  const { DEMO_REFERENCES: script } = references.window;
   const turn = (transcript, session) => call(bankAgent, { language: "en", transcript, session });
   const verify = (session) => turn("Yes, that’s right.", session);
   const confirm = (session) => call(bankAgent, { language: "en", session, confirmSlot: true });
 
-  const southern = (await turn(script.southern_accent)).body;
+  const southern = (await turn(sampleCalls.southern_accent)).body;
   assert.equal(southern.intent, "technician");
   assert.equal(southern.confirmation, "0045889210");
   assert.equal(southern.fields.visitTime, "10:30");
@@ -437,10 +435,10 @@ test("recorded calls take separate confirmed paths and apply the spoken correcti
   const outage = (await verify(southern.session)).body;
   assert.equal(outage.offer.time, "10:30");
   assert.match((await confirm(outage.session)).body.tool.result, /NET-DEMO-217-CONF/);
-  const badAccount = (await turn(script.southern_accent.replace("0045-8892-10", "0245-8892-10"))).body;
+  const badAccount = (await turn(sampleCalls.southern_accent.replace("0045-8892-10", "0245-8892-10"))).body;
   assert.equal((await verify(badAccount.session)).body.tool.status, "Number not found");
 
-  const upcountry = (await turn(script.upcountry_accent)).body;
+  const upcountry = (await turn(sampleCalls.upcountry_accent)).body;
   assert.equal(upcountry.intent, "prescription");
   assert.equal(upcountry.confirmation, "196523401198");
   assert.equal(upcountry.fields.phone, "0714589920");
@@ -453,18 +451,18 @@ test("recorded calls take separate confirmed paths and apply the spoken correcti
   assert.equal(impossible.tool.status, "Deadline unavailable");
   assert.equal(impossible.offer, null);
 
-  const urban = (await turn(script.urban_fast)).body;
+  const urban = (await turn(sampleCalls.urban_fast)).body;
   assert.equal(urban.intent, "dispute");
   assert.equal(urban.confirmation, "942561235V");
   assert.equal(urban.fields.amount, "28550");
   assert.match((await verify(urban.session)).body.tool.result, /DEMO-1042.*28,550/);
-  const partial = (await turn(script.urban_fast.replace("942561234V", "94V"))).body;
+  const partial = (await turn(sampleCalls.urban_fast.replace("942561234V", "94V"))).body;
   assert.equal(partial.confirmation, undefined);
   assert.equal(partial.tool.status, "Waiting for confirmation");
 
-  const azureAmount = (await turn(script.urban_fast.replace("28,550 ක", "28,000 පන්සිය පනහක්"))).body;
+  const azureAmount = (await turn(sampleCalls.urban_fast.replace("28,550 ක", "28,000 පන්සිය පනහක්"))).body;
   assert.equal(azureAmount.fields.amount, "28550");
-  const missingPhone = (await turn(script.upcountry_accent.replace("071 458 9920", "071 458").replace("11.00ට", "11 ට"))).body;
+  const missingPhone = (await turn(sampleCalls.upcountry_accent.replace("071 458 9920", "071 458").replace("11.00ට", "11 ට"))).body;
   assert.equal(missingPhone.fields.deadline, "11:00");
   const needsPhone = (await verify(missingPhone.session)).body;
   assert.equal(needsPhone.tool.status, "Clarification needed");

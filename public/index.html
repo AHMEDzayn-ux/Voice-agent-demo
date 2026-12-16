@@ -7,11 +7,7 @@
   <meta name="theme-color" content="#101e21">
   <title>Sinhala streaming STT benchmark</title>
   <link rel="stylesheet" href="style.css">
-  <script src="assets/demo-data.js" defer></script>
-  <script src="assets/references.js" defer></script>
   <script src="recorded-scenarios.js" defer></script>
-  <script src="assets/slu-references.js" defer></script>
-  <script src="assets/intent-benchmark.js" defer></script>
   <script src="intent-labels.js" defer></script>
   <script src="demo-core.js" defer></script>
   <script src="live-wire.js?v=gemini-4-live" defer></script>
@@ -22,7 +18,7 @@
 <body>
   <header class="masthead">
     <div class="wrap masthead-inner">
-      <div class="wordmark"><span class="brand-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><h1>Sinhala STT benchmark</h1></div>
+      <div class="wordmark"><span class="brand-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><h1>Voice transcription demo</h1></div>
       <div class="masthead-nav">
         <div class="view-tabs" role="tablist" aria-label="Comparison views">
           <button type="button" id="tab-live" role="tab" aria-selected="true" aria-controls="live">Live test</button>
@@ -31,7 +27,6 @@
           <button type="button" id="tab-deployment" role="tab" aria-selected="false" aria-controls="deployment" tabindex="-1">Deployment</button>
         </div>
         <a class="page-link" href="bank-agent.html">Banking agent</a>
-        <a class="page-link" href="next-steps.html">Next steps</a>
       </div>
     </div>
   </header>
@@ -185,65 +180,8 @@
     <section id="benchmark" class="view" role="tabpanel" aria-labelledby="tab-benchmark" tabindex="0" hidden>
       <div class="section-title">
         <h2>Which model gets the call right?</h2>
-        <p>One clean recording per scenario, streamed at 1×.</p>
       </div>
-      <p class="section-note">The same text agent reads each raw transcript. We check whether it identifies the caller’s goal and retrieves the details it needs to act.</p>
-      <div class="table-scroll evidence-table" role="region" aria-label="Best results by scenario" tabindex="0">
-        <table role="table">
-          <thead><tr><th scope="col">Scenario</th><th scope="col">Best intent and details</th><th scope="col">Fastest first text</th></tr></thead>
-          <tbody id="intent-summary"></tbody>
-        </table>
-      </div>
-      <details class="per-call" id="intent-evidence">
-        <summary>Inspect each model’s transcript and field checks</summary>
-        <div class="pilot-controls">
-          <div class="local-select"><label for="intent-case">Recording</label><select id="intent-case"></select></div>
-          <audio id="intent-audio" controls preload="none" aria-label="Listen to the benchmark recording"></audio>
-        </div>
-        <p id="intent-expected" class="section-note"></p>
-        <div class="table-scroll evidence-table" role="region" aria-label="Results for the selected benchmark recording" tabindex="0">
-          <table role="table">
-            <thead><tr><th scope="col">Model</th><th scope="col">Goal understood</th><th scope="col">Details recovered</th><th scope="col">First text</th><th scope="col">Evidence</th></tr></thead>
-            <tbody id="intent-rows"></tbody>
-          </table>
-        </div>
-      </details>
-      <p id="intent-method" class="section-note"></p>
-      <details class="per-call">
-        <summary>Earlier real-call pilot · latency only</summary>
-        <p class="section-note">Median delay from estimated speech onset at 1×.</p>
-      <div class="metrics" id="metrics"></div>
-      <div class="rollup">
-        <div class="rollup-number" id="interim-lag">–</div>
-        <div><h3>Nova-3 interim audio lag</h3><p id="interim-context">Difference between the audio already sent and the audio covered by the latest interim event.</p></div>
-      </div>
-      <details class="per-call">
-        <summary>View each real call</summary>
-        <div class="table-scroll">
-          <table>
-            <thead><tr><th scope="col">Sample</th><th scope="col">Nova-3 first text</th><th scope="col">Gemini first text</th><th scope="col">Nova-3 first final</th><th scope="col">Gemini first final</th><th scope="col">Gemini first Sinhala text</th></tr></thead>
-            <tbody id="call-rows"></tbody>
-          </table>
-        </div>
-      </details>
-      </details>
-      <details class="per-call" id="decision">
-        <summary>Call-center rollout checks</summary>
-        <div class="decision-grid">
-          <article class="decision-card"><h3>Nova-3 in a voice agent</h3><p>Nova-3 streams Sinhala text. Use pause-based endpointing with your own turn and interruption logic. Deepgram's turn-aware Flux STT does not currently list Sinhala. <a href="https://developers.deepgram.com/docs/models-languages-overview">Model coverage</a></p></article>
-          <article class="decision-card"><h3>Accuracy and cleanup</h3><p>Compare the provider and LLM outputs against the exact transcript. Confirm disputed numbers with the caller before using them.</p></article>
-          <article class="decision-card"><h3>Reliability and cost</h3><p>Track dropped sessions, no-text cases and p95 latency at peak concurrency. Price audio, model output and cleanup.</p></article>
-        </div>
-      </details>
-      <details id="method" class="per-call method">
-        <summary>How we measured</summary>
-        <dl>
-          <div><dt>Streaming</dt><dd>Same 16 kHz mono audio at 1× speed in 20 ms chunks. G.711 clips were A-law round-tripped. The demo replays captured events.</dd></div>
-          <div><dt>Language</dt><dd>Nova-3 used Sinhala mode. Gemini used the <code>si</code> hint. First Sinhala is a script check.</dd></div>
-          <div><dt>Timing</dt><dd>Silero VAD estimated speech boundaries. First final can arrive before the caller finishes speaking.</dd></div>
-          <div><dt>Cleanup</dt><dd>CER and WER use a human-verified reference. The scores ignore formatting and punctuation. LLM delay comes from the captured Flash-Lite request.</dd></div>
-        </dl>
-      </details>
+      <p class="section-note" id="intent-empty">No benchmark results are loaded.</p>
     </section>
     <section id="costs" class="view" role="tabpanel" aria-labelledby="tab-costs" tabindex="0" hidden>
       <div class="section-title"><h2>Monthly cost calculator</h2><p>Provider rate cards checked <time datetime="2026-11-25">25 November 2026</time>. Estimates in USD.</p></div>
@@ -258,7 +196,7 @@
           <label>Gemini reply minutes per 100 caller minutes<input id="reply-minutes-per-100" type="number" min="0" step="any" value="30"><small>Use 0 for an audio-input-only estimate.</small></label>
           <label>LLM cleanup runs per caller minute<input id="cleanups-per-minute" type="number" min="0" step="any" value="6"><small>Six assumes one cleanup request per ten seconds of caller audio.</small></label>
         </div>
-        <p class="section-note">Cleanup assumes 214 input and 143 output tokens per request, rounded from 12 captured requests. Actual chunk sizes and context affect billing.</p>
+        <p class="section-note">Cleanup assumes 214 input and 143 output tokens per request, as a budgeting estimate. Actual chunk sizes and context affect billing.</p>
       </details>
       <p id="cost-error" class="section-note" role="status" hidden>Enter zero or more for audio, replies, and cleanup, and at least 0.1 minutes for typical call length.</p>
       <div class="table-scroll evidence-table value-table" role="region" aria-label="Transcription rates and monthly estimates" tabindex="0">
@@ -298,28 +236,8 @@
       <p class="section-note">Estimates are before taxes and credits. Budget separately for telephony, Gemini text and reasoning, and any separate agent LLM or TTS. Gemini reply audio can be billable even when the demo mutes it.</p>
     </section>
     <section id="deployment" class="view" role="tabpanel" aria-labelledby="tab-deployment" tabindex="0" hidden>
-      <div class="section-title"><h2>Deployment options</h2><p>Choose a region and test against the call-center network.</p></div>
-      <div class="table-scroll evidence-table value-table region-table" role="region" aria-label="Azure Speech region comparison" tabindex="0">
-        <table role="table">
-          <thead><tr><th scope="col">Azure Speech region</th><th scope="col">Azure network RTT from South India</th><th scope="col">What to test</th><th scope="col">Evidence</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">North Central US <small><code>northcentralus</code></small></th><td>240 ms</td><td>Use as the US baseline if this matches the resource’s Azure Location.</td><td><a href="https://learn.microsoft.com/en-us/azure/networking/azure-network-latency">Azure backbone RTT</a></td></tr>
-            <tr><th scope="row">Southeast Asia <small><code>southeastasia</code></small></th><td>37 ms</td><td>Try this region if your subscription allows it. Create a Speech resource there and use its key and region together.</td><td><a href="https://learn.microsoft.com/en-us/azure/ai-services/speech-service/regions#use-region-identifiers">Speech endpoints</a></td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="section-note">These are Azure backbone medians from a nearby region. Measure speech-to-text latency from the actual Sri Lanka network or telephony gateway to see the effect on calls.</p>
-      <div class="table-scroll evidence-table" role="region" aria-label="Operational comparison" tabindex="0">
-        <table role="table">
-          <thead><tr><th scope="col">Decision</th><th scope="col">Compare on the same calls</th><th scope="col">Evidence</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">Latency and turn taking</th><td>Track first visible text, speech-end to final text, and p50/p95. Keep audio, language and segmentation settings fixed for the Azure region comparison. Include the time Groq spends filling each chunk.</td><td><a href="#live">Live test</a></td></tr>
-            <tr><th scope="row">Accuracy and cleanup</th><td>Use exact human transcripts to score raw and LLM outputs. Check Sinhala–English switching, names and numbers separately.</td><td><a href="#live">Live transcript comparison</a></td></tr>
-            <tr><th scope="row">Call-center load</th><td>Repeat at expected peak concurrency and record dropouts, incomplete transcripts, and quota errors.</td><td><a href="https://learn.microsoft.com/en-us/azure/ai-services/speech-service/speech-services-quotas-and-limits">Azure quotas</a></td></tr>
-            <tr><th scope="row">Hetzner self-hosting</th><td>Hetzner quotes server rental and setup fees. Use a current server quote and benchmark the model’s latency and concurrent calls per server before costing self-hosted speech recognition.</td><td><a href="https://www.hetzner.com/dedicated-rootserver/gex45/">Hetzner GPU configurator</a></td></tr>
-          </tbody>
-        </table>
-      </div>
+      <div class="section-title"><h2>Deployment</h2></div>
+      <p class="section-note">Deploy the web assets and API routes together. Configure speech provider keys in the server environment and use HTTPS or localhost for microphone access.</p>
     </section>
   </main>
 </body>

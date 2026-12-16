@@ -53,6 +53,7 @@ function initDashboard(initialHash = "", runtime = {}) {
   nodes["cleanups-per-minute"].value = "6";
   nodes["hosting-count"].value = "1";
   nodes["hosting-setup"].value = "0";
+  const { testCases, ...settings } = runtime;
   const browser = {
     document: { getElementById: (id) => nodes[id], createElement: node },
     requestAnimationFrame: () => 1, cancelAnimationFrame() {}, performance: { now: () => 123 },
@@ -62,14 +63,17 @@ function initDashboard(initialHash = "", runtime = {}) {
     URL: { createObjectURL: () => "blob:test-call", revokeObjectURL() {} },
     listeners: {},
     devicePixelRatio: 2, addEventListener(name, callback) { this.listeners[name] = callback; },
-    ...runtime,
+    ...settings,
   };
   browser.window = browser;
   const sandbox = vm.createContext(browser);
-  for (const file of ["assets/demo-data.js", "assets/references.js", "recorded-scenarios.js", "assets/slu-references.js", "assets/intent-benchmark.js", "intent-labels.js", "demo-core.js", "live-wire.js", "live-azure.js", "app.js", "live.js"]) {
+  for (const file of ["recorded-scenarios.js", "intent-labels.js", "demo-core.js", "live-wire.js", "live-azure.js", "app.js", "live.js"]) {
+    if (file === "app.js" && testCases) {
+      Object.assign(browser.RecordedScenarios, testCases);
+    }
     vm.runInContext(load(file), sandbox, { filename: file });
   }
-  return { nodes, data: browser.DEMO_DATA, browser };
+  return { nodes, browser };
 }
 
 function transcriptText(node) {
@@ -123,7 +127,7 @@ test("digit dictation groups Sinhala cardinals and repetitions across finalized 
   assert.equal(readDictatedDigits("මුදල 02%"), null);
 });
 
-test("comparison tabs are exclusive, keyboard-accessible, and preserve playback", async () => {
+test("comparison tabs remain keyboard accessible with an empty catalog", async () => {
   const { nodes, browser } = initDashboard();
   assert.equal(nodes["tab-replay"], undefined);
   assert.equal(nodes["tab-cleanup"], undefined);
@@ -134,8 +138,7 @@ test("comparison tabs are exclusive, keyboard-accessible, and preserve playback"
   browser.listeners.hashchange();
   assert.equal(nodes.cleanup.hidden, false);
   assert.equal(nodes["replay-console"].hidden, false);
-  await nodes.play.callbacks.click();
-  assert.equal(nodes.audio.paused, false);
+  assert.equal(nodes.play.disabled, true);
   assert.equal(browser.location.hash, "#cleanup");
   let prevented = false;
   nodes["tab-live"].callbacks.keydown({ key: "ArrowRight", preventDefault() { prevented = true; } });
@@ -201,33 +204,23 @@ test("price calculator uses published units and captured cleanup usage", () => {
   assert.match(nodes["hosting-result"].textContent, /\$200\.00\/month · \$340\.00/);
 });
 
-test("scenario benchmark surfaces ties, agent fields, and unavailable models", () => {
-  const { nodes } = initDashboard("#benchmark");
-  const rows = nodes["intent-summary"].children;
-  assert.equal(rows.length, 4);
-  assert.match(rows[0].children[1].textContent, /Gemini Live, Azure Speech.*5\/5/);
-  assert.match(rows[1].children[1].textContent, /Azure Speech.*4\/5/);
-  assert.match(rows[2].children[1].textContent, /missed the account number/);
-  rows[1].children[0].children[0].callbacks.click();
-  assert.equal(nodes["intent-evidence"].open, true);
-  assert.equal(nodes["intent-audio"].src, "assets/urban-fast-original.mp4");
-  assert.match(nodes["intent-expected"].textContent, /card payment/);
-  const evidence = nodes["intent-rows"].children;
-  assert.equal(evidence.length, 5);
-  assert.match(evidence[0].textContent, /28550.*28500/);
-  assert.match(evidence[2].textContent, /4\/5.*Review email address/);
-  assert.match(evidence[3].textContent, /API credits exhausted/);
+test("empty benchmark catalog does not publish old results", () => {
+  const { nodes, browser } = initDashboard("#benchmark");
+  assert.equal(browser.RecordedScenarios.recordings.length, 0);
+  assert.match(nodes["intent-empty"].textContent || html, /No benchmark results are loaded/);
+  assert.equal(nodes["intent-archive"], undefined);
+  assert.equal(nodes["historic-latency"], undefined);
 });
 
 test("local replay pack imports without adding any provider request", async () => {
-  const { nodes, data } = initDashboard();
+  const { nodes } = initDashboard();
   const pack = { version: 1, calls: [{
     audioBase64: "YQ==", duration: 1, speechStart: 0, speechEnd: 0.9,
     wave: Array(160).fill(0.3),
     events: { deepgram: [[1.1, "private test", true]], gemini: [[1.2, "private test", true]] },
   }] };
   await nodes["load-real"].callbacks.change({ target: { files: [{ size: 30, text: async () => JSON.stringify(pack) }] } });
-  assert.equal(data.clips.length, 7);
+  assert.equal(nodes.scenario.children.length, 1);
   assert.equal(nodes.scenario.value, "private/1");
   assert.equal(nodes.audio.src, "blob:test-call");
   nodes.results.callbacks.click();
@@ -235,7 +228,7 @@ test("local replay pack imports without adding any provider request", async () =
   assert.equal(nodes["llm-output"].children[0].textContent, "Cleanup was unavailable for this stream.");
   const invalid = { ...pack, calls: [{ ...pack.calls[0], audioBase64: "https://example.com/audio" }] };
   await nodes["load-real"].callbacks.change({ target: { files: [{ size: 30, text: async () => JSON.stringify(invalid) }] } });
-  assert.equal(data.clips.length, 7);
+  assert.equal(nodes.scenario.children.length, 1);
   assert.match(nodes["player-status"].textContent, /invalid audio/);
 });
 
@@ -258,78 +251,10 @@ test("live view shows the OpenAI placeholder without a key and can select a loca
   assert.equal(nodes["live-azure"], undefined);
   assert.equal(nodes["live-groq"], undefined);
   const recordings = nodes["live-recording"];
-  assert.equal(recordings.children.length, 1);
-  assert.equal(recordings.children[0].label, "Simulated recordings");
-  assert.equal(recordings.children[0].children.length, 22);
-  assert.equal(recordings.value, "pause_and_talk/clean");
-  assert.match(nodes["live-reference"].value, /^සුළු අසනීපයක්/);
-  recordings.value = "code_switch/phone_office";
-  recordings.callbacks.change();
-  assert.match(nodes["live-reference"].value, /^මම වැඩියෙන්ම අන්තර්ජාලය/);
-  for (const [scenario, prefix, frames] of [["pause_and_talk", "pause", 225792], ["code_switch", "code", 240480]]) {
-    for (const condition of ["fan", "office"]) {
-      const option = recordings.children[0].children.find((entry) => entry.value === `${scenario}/phone_${condition}`);
-      assert.match(option.textContent, new RegExp(`Telephone \\+ ${condition} noise`));
-      const audio = fs.readFileSync(path.join(site, `assets/${prefix}-phone-${condition}.wav`));
-      assert.equal(audio.toString("ascii", 8, 16), "WAVEfmt ");
-      assert.equal(audio.readUInt16LE(22), 1);
-      assert.equal(audio.readUInt32LE(24), 8000);
-      assert.equal(audio.readUInt16LE(34), 16);
-      assert.equal(audio.readUInt32LE(40), frames * 2);
-    }
-  }
-  assert.equal(fs.readFileSync(path.join(site, "assets/urban-fast-original.mp4")).toString("ascii", 4, 8), "ftyp");
-  for (const condition of ["original", "phone_clean", "phone_fan", "phone_office"]) {
-    const id = `urban_fast/${condition}`;
-    assert.ok(recordings.children[0].children.some((entry) => entry.value === id));
-    recordings.value = id;
-    recordings.callbacks.change();
-    assert.equal(nodes["live-reference"].value, browser.DEMO_REFERENCES.urban_fast);
-    if (condition === "original") continue;
-    const audio = fs.readFileSync(path.join(site, `assets/urban-fast-phone-${condition.slice(6)}.wav`));
-    assert.equal(audio.toString("ascii", 8, 16), "WAVEfmt ");
-    assert.equal(audio.readUInt16LE(22), 1);
-    assert.equal(audio.readUInt32LE(24), 8000);
-    assert.equal(audio.readUInt32LE(40), 423936 * 2);
-  }
-  assert.ok(recordings.children[0].children.some((entry) => entry.value === "southern_accent/clean"));
-  recordings.value = "southern_accent/clean";
-  recordings.callbacks.change();
-  assert.equal(nodes["live-reference"].value, browser.DEMO_REFERENCES.southern_accent);
-  const southern = fs.readFileSync(path.join(site, "assets/southern-accent.wav"));
-  assert.equal(southern.toString("ascii", 8, 16), "WAVEfmt ");
-  assert.equal(southern.readUInt16LE(22), 1);
-  assert.equal(southern.readUInt32LE(24), 16000);
-  assert.equal(southern.readUInt32LE(40), 787584 * 2);
-  for (const condition of ["clean", "fan", "office"]) {
-    const id = `southern_accent/phone_${condition}`;
-    assert.ok(recordings.children[0].children.some((entry) => entry.value === id));
-    recordings.value = id;
-    recordings.callbacks.change();
-    assert.equal(nodes["live-reference"].value, browser.DEMO_REFERENCES.southern_accent);
-    const phone = fs.readFileSync(path.join(site, `assets/southern-accent-phone-${condition}.wav`));
-    assert.equal(phone.readUInt16LE(22), 1);
-    assert.equal(phone.readUInt32LE(24), 8000);
-    assert.equal(phone.readUInt32LE(40), 393792 * 2);
-  }
-  for (const [condition, asset, rate] of [
-    ["clean", "upcountry-clean.wav", 16000],
-    ["phone_clean", "upcountry-phone-clean.wav", 8000],
-    ["phone_fan", "upcountry-phone-fan.wav", 8000],
-    ["phone_office", "upcountry-phone-office.wav", 8000],
-  ]) {
-    const id = `upcountry_accent/${condition}`;
-    assert.ok(recordings.children[0].children.some((entry) => entry.value === id));
-    recordings.value = id;
-    recordings.callbacks.change();
-    assert.equal(nodes["live-reference"].value, browser.DEMO_REFERENCES.upcountry_accent);
-    assert.match(nodes["live-intent-reference"].textContent, /prescription.*delivery/);
-    assert.match(nodes["live-slu-reference-fields"].textContent, /Final NIC196523401198.*Phone number0714589920.*11:00/);
-    const audio = fs.readFileSync(path.join(site, "assets", asset));
-    assert.equal(audio.toString("ascii", 8, 16), "WAVEfmt ");
-    assert.equal(audio.readUInt16LE(22), 1);
-    assert.equal(audio.readUInt32LE(24), rate);
-  }
+  assert.equal(recordings.children.length, 0);
+  assert.equal(recordings.value, "");
+  assert.equal(nodes["live-stream"].disabled, true);
+  assert.equal(nodes["live-reference"].value, "");
   nodes["live-llm"].callbacks.change({ target: { checked: true } });
   assert.equal(nodes["live-stage"].value, "llm");
   nodes["live-llm"].callbacks.change({ target: { checked: false } });
@@ -338,7 +263,7 @@ test("live view shows the OpenAI placeholder without a key and can select a loca
   input.files = [{ name: "sample.mp3", size: 10 }];
   input.callbacks.change({ target: input });
   assert.equal(recordings.value, "local-file");
-  assert.equal(recordings.children[1].children[0].textContent, "sample.mp3");
+  assert.equal(recordings.children[0].children[0].textContent, "sample.mp3");
   assert.match(nodes["live-status"].textContent, /ready/);
   nodes["tab-benchmark"].callbacks.click();
   assert.equal(nodes["replay-console"].hidden, true);
@@ -386,6 +311,10 @@ test("an OpenAI credit error keeps the OpenAI row visible while other providers 
   }
   const { nodes } = initDashboard("#live", {
     AbortController, URL, WebSocket: Socket,
+    testCases: {
+      recordings: [{ id: "urban_fast/test", scenario: "urban_fast", label: "Test payment", audio: "assets/test.wav" }],
+      groups: { urban_fast: { intent: "payment_dispute", fields: { amount_lkr: "28550", payment_time: "16:45", nic: "942561235V", nic_suffix: "1235V", email: "fixture@example.test", debited_merchant_missing: true, needs_resolution_today: true } } },
+    },
     AudioContext: class {
       async resume() {}
       async close() {}
@@ -419,7 +348,7 @@ test("an OpenAI credit error keeps the OpenAI row visible while other providers 
     },
     setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
   });
-  nodes["live-recording"].value = "urban_fast/original";
+  nodes["live-recording"].value = "urban_fast/test";
   nodes["live-recording"].callbacks.change();
   await nodes["live-stream"].callbacks.click();
   const visible = nodes["live-feeds"].children.filter((panel) => !panel.hidden);
@@ -671,16 +600,20 @@ test("recording automatically streams to configured providers and shares identic
   const cleanupBodies = [];
   const intentBodies = [];
   let releaseSecondCleanup;
-  const audio = "assets/code-phone-fan.wav";
+  const audio = "assets/test-stream.wav";
   const { nodes } = initDashboard("#live", {
     URL, btoa, WebSocket: Socket, AudioContext: TestAudioContext, OfflineAudioContext: TestOfflineAudioContext, AbortController, SpeechSDK,
+    testCases: {
+      recordings: [{ id: "code_switch/test", scenario: "code_switch", label: "Test mixed speech", audio }],
+      groups: { code_switch: { intent: "internet_uses", fields: { news_research: true } } },
+    },
     performance: { now: () => wallTime },
     async fetch(url, options) {
       if (url === "/api/live-session" && options.method === "GET") {
         return { ok: true, json: async () => ({ providers: ["deepgram", "gemini", "gemini-4-live", "openai", "azure", "groq"] }) };
       }
       requested.push(url);
-      if (url === audio) return { ok: true, arrayBuffer: () => new Blob([fs.readFileSync(path.join(site, audio))]).arrayBuffer() };
+      if (url === audio) return { ok: true, arrayBuffer: async () => new ArrayBuffer(0) };
       if (url === "/api/live-cleanup") {
         const body = JSON.parse(options.body);
         cleanupBodies.push(body);
@@ -733,7 +666,7 @@ test("recording automatically streams to configured providers and shares identic
   nodes["live-llm"].checked = true;
   nodes["live-review"].open = true;
   nodes["live-review"].callbacks.toggle();
-  nodes["live-recording"].value = "code_switch/phone_fan";
+  nodes["live-recording"].value = "code_switch/test";
   nodes["live-recording"].callbacks.change();
   nodes["live-reference"].value = `${final} ${final} ${short}`;
   nodes["live-reference"].callbacks.input();
@@ -842,7 +775,7 @@ test("recording automatically streams to configured providers and shares identic
   assert.ok(intentBodies.includes(`${final} ${final} ${short}`));
   const [intentRow] = nodes["live-intent-rows"].children;
   assert.deepEqual(intentRow.children.slice(0, 3).map((cell) => cell.textContent), ["Nova-3", "Explain why they use the internet", "Match"]);
-  assert.match(intentRow.children[3].textContent, /1\/5 fields correct.*Expected: Yes.*Extracted: Yes/);
+  assert.match(intentRow.children[3].textContent, /1\/1 fields correct.*Expected: Yes.*Extracted: Yes/);
   assert.match(nodes["live-intent-summary"].textContent, /1\/6 scored providers matched/);
   const deepgramAccuracy = readyRows[0].children[1].children[3];
   assert.equal(deepgramAccuracy.hidden, false);
@@ -1310,22 +1243,6 @@ test("session endpoint lists configured providers without minting tokens and sta
   assert.doesNotMatch(JSON.stringify(granted.body), /example-.*secret/);
 });
 
-test("Show results pauses and reveals both transcripts and captured cleanup", async () => {
-  const { nodes, data } = initDashboard();
-  await nodes.play.callbacks.click();
-  nodes.results.callbacks.click();
-  assert.equal(nodes.audio.paused, true);
-  assert.equal(nodes.position.value, nodes.position.max);
-  assert.match(nodes["deepgram-status"].textContent, /captured/i);
-  assert.match(nodes["gemini-status"].textContent, /captured/i);
-  assert.equal(transcriptText(nodes["llm-output"]), data.clips[0].cleanup.deepgram.text);
-  assert.ok(nodes["llm-output"].children.some((word) => word.className?.startsWith("diff-")));
-  assert.equal(nodes["deepgram-text"].scrollTop, 0);
-  nodes.audio.callbacks.ended();
-  assert.equal(nodes.position.value, nodes.position.max);
-  assert.equal(nodes["player-status"].textContent, "Showing all captured results.");
-});
-
 test("accuracy uses edits and ignores cosmetic formatting", () => {
   assert.deepEqual(core.score("Hello, world!", " hello WORLD "), { wer: 0, cer: 0 });
   assert.equal(core.score("one two", "one").wer, 0.5);
@@ -1354,57 +1271,4 @@ test("first text, Sinhala script, interim and final come from the replay clock",
   assert.equal(core.observe(feed, 1.1).firstSinhala, null);
   assert.equal(core.observe(feed, 2).firstSinhala, 2);
   assert.equal(core.observe(feed, 2).firstFinal, 2);
-});
-
-test("site contains six simulated cases with matched audio and cleanup", () => {
-  const { data } = initDashboard();
-  assert.equal(data.clips.length, 6);
-  assert.equal(data.metrics.calls.length, 3);
-  assert.doesNotMatch(load("assets/demo-data.js"), /real_call_|API_KEY|my_recordings/u);
-  for (const clip of data.clips) {
-    assert.match(clip.audio, /^assets\/(pause|code)-(clean|g711_alaw|telephone_noise_10db)\.wav$/);
-    assert.equal(fs.readFileSync(path.join(site, clip.audio)).subarray(0, 4).toString(), "RIFF");
-    assert.ok(clip.speechStart < clip.speechEnd && clip.speechEnd <= clip.duration);
-    for (const id of ["deepgram", "gemini"]) {
-      assert.ok(clip.events[id].length && clip.raw[id].length);
-      assert.ok(clip.events[id].every((event, i, arr) => i === 0 || event[0] >= arr[i - 1][0]));
-      assert.ok(clip.cleanup[id].text && clip.cleanup[id].seconds > 0);
-    }
-  }
-});
-
-test("dashboard plays, updates metrics, scores complete stages and keeps references by scenario", async () => {
-  const { nodes, data } = initDashboard();
-  const clip = data.clips[0];
-  assert.equal(nodes.metrics.children.length, 2);
-  assert.equal(nodes["call-rows"].children.length, 3);
-  assert.equal(nodes["deepgram-interims"].textContent, 0);
-  await nodes.play.callbacks.click();
-  assert.equal(nodes["play-label"].textContent, "Pause");
-  await nodes.play.callbacks.click();
-  assert.equal(nodes["play-label"].textContent, "Play");
-  nodes.position.value = "20";
-  nodes.position.callbacks.input();
-  assert.ok(nodes["deepgram-interims"].textContent > 0);
-  assert.match(nodes["llm-output"].textContent, /full transcript/);
-  nodes.reference.value = clip.raw.deepgram;
-  nodes.reference.callbacks.input();
-  assert.match(nodes["raw-score"].textContent, /complete/);
-  nodes.position.value = nodes.position.max;
-  nodes.position.callbacks.input();
-  assert.equal(nodes["raw-score"].textContent, "CER 0.0% \u00b7 WER 0.0%");
-  assert.equal(transcriptText(nodes["llm-output"]), clip.cleanup.deepgram.text);
-  nodes["cleanup-provider"].value = "gemini";
-  nodes["cleanup-provider"].callbacks.change();
-  assert.equal(transcriptText(nodes["llm-output"]), clip.cleanup.gemini.text);
-  nodes.restart.callbacks.click();
-  assert.equal(nodes.audio.currentTime, 0);
-  assert.equal(nodes["deepgram-arrival"].textContent, "\u2014");
-  nodes.clip.value = "pause_and_talk/g711_alaw";
-  nodes.clip.callbacks.change();
-  assert.equal(nodes.reference.value, clip.raw.deepgram);
-  nodes.scenario.value = "code_switch";
-  nodes.scenario.callbacks.change();
-  assert.match(nodes.audio.src, /code-g711_alaw/);
-  assert.match(nodes.reference.value, /^මම වැඩියෙන්ම අන්තර්ජාලය/);
 });
