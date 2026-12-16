@@ -12,6 +12,8 @@
   <script src="demo-core.js" defer></script>
   <script src="live-wire.js?v=gemini-4-live" defer></script>
   <script src="live-azure.js" defer></script>
+  <script src="benchmark-data.js" defer></script>
+  <script src="benchmark.js" defer></script>
   <script src="app.js" defer></script>
   <script src="live.js?v=partial-field-evidence" defer></script>
 </head>
@@ -187,7 +189,81 @@
       <div class="section-title">
         <h2>Which model gets the call right?</h2>
       </div>
+      <div class="bench-controls">
+        <div class="segmented" role="group" aria-label="Language">
+          <button type="button" id="bench-lang-ta" aria-pressed="true">Tamil</button>
+          <button type="button" id="bench-lang-si" aria-pressed="false">Sinhala</button>
+        </div>
+        <div class="local-select"><label for="bench-variation">Audio</label><select id="bench-variation"></select></div>
+        <div class="local-select"><label for="bench-sort">Sort by</label><select id="bench-sort">
+          <option value="entity">Key fields correct</option>
+          <option value="cer">Character error rate</option>
+          <option value="commit">Final text after speech</option>
+          <option value="ttft">First text</option>
+        </select></div>
+      </div>
+      <p id="bench-run-info" class="bench-run-info" role="status"></p>
       <p class="section-note" id="intent-empty">No benchmark results are loaded.</p>
+      <div id="bench-results" hidden>
+        <div class="table-scroll evidence-table bench-table" role="region" aria-label="Benchmark summary by model" tabindex="0">
+          <table role="table">
+            <thead><tr>
+              <th scope="col">Model</th>
+              <th scope="col">First text<small>median (p90)</small></th>
+              <th scope="col">Final text after speech<small>median (p90)</small></th>
+              <th scope="col">Final after a pause</th>
+              <th scope="col">Character error rate</th>
+              <th scope="col">Key fields correct</th>
+              <th scope="col">Intent correct</th>
+              <th scope="col">All fields correct</th>
+              <th scope="col">Words on silence</th>
+              <th scope="col">Issues</th>
+            </tr></thead>
+            <tbody id="bench-rows"></tbody>
+          </table>
+        </div>
+        <details class="per-call" id="bench-degradation-details">
+          <summary>Change from the original audio</summary>
+          <div class="table-scroll evidence-table" role="region" aria-label="Change from the original audio" tabindex="0">
+            <table role="table">
+              <thead><tr><th scope="col">Model</th><th scope="col">Audio</th><th scope="col">Character error rate</th><th scope="col">Key fields correct</th><th scope="col">Final text after speech</th><th scope="col">First text</th></tr></thead>
+              <tbody id="bench-degradation"></tbody>
+            </table>
+          </div>
+        </details>
+        <details class="per-call">
+          <summary>Results by recording</summary>
+          <div class="table-scroll evidence-table" role="region" aria-label="Results by recording" tabindex="0">
+            <table role="table"><thead id="bench-clip-head"></thead><tbody id="bench-clip-rows"></tbody></table>
+          </div>
+        </details>
+        <details class="per-call">
+          <summary>What the columns mean</summary>
+          <dl class="bench-definitions">
+            <dt>First text</dt><dd>Time from the start of speech to the first words from the model, partial or final.</dd>
+            <dt>Final text after speech</dt><dd>Time from the end of speech to the model's last final text. This is when an agent could reply.</dd>
+            <dt>Final after a pause</dt><dd>Mean time to a final after each mid-call pause of 0.6 s or more. Missed pauses are counted.</dd>
+            <dt>Character error rate</dt><dd>Edits needed to turn the transcript into the exact transcript, per character. English words in either script and numbers in words or digits count as correct.</dd>
+            <dt>Key fields correct</dt><dd>Share of the critical values, such as account numbers, amounts and NICs, that a fixed LLM extracted exactly from the transcript.</dd>
+            <dt>Intent correct</dt><dd>Share of calls where the extracted set of intents matched the labels exactly.</dd>
+            <dt>All fields correct</dt><dd>Share of every labeled field extracted exactly.</dd>
+            <dt>Words on silence</dt><dd>Words the model finalized on the recording with no speech.</dd>
+            <dt>Issues</dt><dd>Failed runs, runs where the network delayed the audio by more than 100 ms, and calls whose last words never became final.</dd>
+          </dl>
+        </details>
+        <p id="bench-skipped" class="section-note"></p>
+      </div>
+      <section class="bench-rerun" aria-labelledby="bench-rerun-heading">
+        <h3 id="bench-rerun-heading">Rerun the benchmark</h3>
+        <div class="bench-rerun-controls">
+          <div class="local-select"><label for="bench-mode">Run</label><select id="bench-mode">
+            <option value="quick">Quick check: 1 run per recording</option>
+            <option value="full">Full benchmark: 5 runs + 1 warm-up</option>
+          </select></div>
+          <button type="button" class="bench-button" id="bench-rerun">Rerun benchmark</button>
+        </div>
+        <p id="bench-rerun-status" class="section-note" role="status">Rerunning works when this page is served by the benchmark machine with node scripts/dev-server.cjs.</p>
+      </section>
     </section>
     <section id="costs" class="view" role="tabpanel" aria-labelledby="tab-costs" tabindex="0" hidden>
       <div class="section-title"><h2>Monthly cost calculator</h2><p>Provider rate cards checked <time datetime="2026-11-25">25 November 2026</time>. Estimates in USD.</p></div>

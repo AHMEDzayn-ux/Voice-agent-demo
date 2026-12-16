@@ -9,6 +9,7 @@
 //                                                  [--repeats 5] [--warmup 1] [--label sg] [--parallel 4] [--chunk-ms 20] [--resume results/<run>]
 //   node src/cli.js extract             results/<run>
 //   node src/cli.js report              results/<run>
+//   node src/cli.js publish             results/<run>   (shows a scored run on the site's Benchmarks tab)
 //   node src/cli.js site                (copies every language's recordings into the demo site)
 const fs = require("fs");
 const path = require("path");
@@ -116,6 +117,13 @@ async function main() {
       const dir = runDirectory(options);
       const { text } = require("./report").report(dir);
       console.log(text);
+      break;
+    }
+    case "publish": {
+      const dir = runDirectory(options);
+      const config = loadConfig(options, dir);
+      const payload = require("./publish").publish({ config, root, dir });
+      console.log(`Published ${payload.name} results (${payload.location} run ${payload.run_id}) to the site's Benchmarks tab.`);
       break;
     }
     case "site": {

@@ -178,7 +178,7 @@ async function run({ config, env, root, options }) {
     fs.writeFileSync(path.join(outDir, "run.json"), JSON.stringify({
       run_id: runId, started: new Date().toISOString(), language: config.language,
       host: os.hostname(), platform: `${os.platform()} ${os.release()}`, node: process.version, git: gitCommit(root) || env.BENCH_GIT_COMMIT || null,
-      site: env.BENCH_SITE || null, variations, clips, repeats, warmup: warmupRounds, parallel: options.parallel ? Number(options.parallel) : null,
+      site: env.BENCH_SITE || null, location: env.BENCH_LOCATION === "cloud" ? "cloud" : "local", variations, clips, repeats, warmup: warmupRounds, parallel: options.parallel ? Number(options.parallel) : null,
       stream: config.stream, audio: config.audio,
       providers: active.map(({ spec, adapter }) => ({ id: spec.id, model: spec.model, options: spec.options, rates: adapter.rates, note: spec.note })),
       skipped,

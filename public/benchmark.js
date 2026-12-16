@@ -1,0 +1,253 @@
+"use strict";
+
+// Benchmarks tab: shows the published runner results (benchmark-data.js) by language and audio version, and can
+// ask the local benchmark server to rerun the benchmark.
+(() => {
+  const get = (id) => document.getElementById(id);
+  if (!get("bench-rows")) return;
+  const results = globalThis.BenchmarkResults || {};
+  const languageNames = { ta: "Tamil", si: "Sinhala" };
+  let language = "ta";
+
+  const make = (tag, text, className) => {
+    const node = document.createElement(tag);
+    if (text !== undefined && text !== null) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  };
+  const finite = (value) => typeof value === "number" && Number.isFinite(value);
+  const seconds = (ms) => (finite(ms) ? `${(ms / 1000).toFixed(2)} s` : "–");
+  const percent = (value) => (finite(value) ? `${(value * 100).toFixed(1)}%` : "–");
+  const signed = (value, format) => (finite(value) ? `${value > 0 ? "+" : value < 0 ? "−" : "±"}${format(Math.abs(value))}` : "–");
+  const date = (iso) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
+
+  function current() {
+    return results[language] || null;
+  }
+
+  function label(data, id) {
+    return data.providers.find((provider) => provider.id === id)?.label
+      || data.skipped?.find((provider) => provider.id === id)?.label || id;
+  }
+
+  function renderInfo(data) {
+    const info = get("bench-run-info");
+    info.replaceChildren();
+    if (!data) return;
+    const cloud = data.location === "cloud";
+    info.append(make("span", cloud ? "Cloud run" : "Local run", `location-badge ${cloud ? "cloud" : "local"}`));
+    const runs = `${data.repeats} run${data.repeats === 1 ? "" : "s"} per recording${data.warmup ? ` after ${data.warmup} warm-up` : ""}`;
+    const where = cloud ? (data.site ? `${data.site} · ` : "") : "home network · ";
+    const scored = data.extraction ? `fields scored by ${data.extraction.model}${data.extraction.prompt ? ` (prompt ${data.extraction.prompt})` : ""}` : "fields not scored yet";
+    info.append(make("span", `${where}${date(data.started)} · ${runs} · ${data.stream.chunkMs} ms chunks in real time · ${scored}${data.git ? ` · git ${data.git}` : ""}.`));
+    if (!cloud) info.append(make("strong", " Latency from a local run includes the home connection: use a cloud run for latency decisions."));
+  }
+
+  function fillVariations(data) {
+    const select = get("bench-variation");
+    const previous = select.value;
+    select.replaceChildren();
+    for (const variation of data?.variations || []) {
+      const option = make("option", variation.label);
+      option.value = variation.id;
+      select.append(option);
+    }
+    const ids = (data?.variations || []).map((variation) => variation.id);
+    select.value = ids.includes(previous) ? previous : ids[0] || "";
+  }
+
+  const sorters = {
+    entity: (a, b) => (b.entity_exact ?? -1) - (a.entity_exact ?? -1) || (a.cer_mean ?? 9) - (b.cer_mean ?? 9),
+    cer: (a, b) => (a.cer_mean ?? 9) - (b.cer_mean ?? 9),
+    commit: (a, b) => (a.commit_p50_ms ?? Infinity) - (b.commit_p50_ms ?? Infinity),
+    ttft: (a, b) => (a.ttft_p50_ms ?? Infinity) - (b.ttft_p50_ms ?? Infinity),
+  };
+
+  function issues(row) {
+    const notes = [];
+    if (row.errors) notes.push(`${row.errors} of ${row.attempts} runs failed`);
+    if (row.network_limited) notes.push(`${row.network_limited} network-delayed`);
+    if (row.final_turns_missed) notes.push(`last words not final in ${row.final_turns_missed}`);
+    if (row.forced_finals) notes.push(`${row.forced_finals} final only after the stream closed`);
+    if (row.ttft_from_final) notes.push("no partial text");
+    return notes.join(" · ") || "None";
+  }
+
+  function renderSummary(data, variation) {
+    const body = get("bench-rows");
+    body.replaceChildren();
+    const rows = data.summary.filter((row) => row.variation === variation).sort(sorters[get("bench-sort").value] || sorters.entity);
+    // Mark the best value in each column.
+    const best = {};
+    const pick = (key, lower) => {
+      const values = rows.map((row) => row[key]).filter(finite);
+      if (values.length > 1) best[key] = lower ? Math.min(...values) : Math.max(...values);
+    };
+    pick("ttft_p50_ms", true); pick("commit_p50_ms", true); pick("pause_commit_mean_ms", true); pick("cer_mean", true);
+    pick("entity_exact", false); pick("intent_accuracy", false); pick("slot_accuracy", false);
+    for (const row of rows) {
+      const tr = make("tr");
+      const name = make("th", label(data, row.provider));
+      name.scope = "row";
+      tr.append(name);
+      const cell = (text, key, extra) => {
+        const td = make("td", text, key && finite(row[key]) && row[key] === best[key] ? "best" : null);
+        if (extra) td.append(make("small", extra));
+        tr.append(td);
+      };
+      cell(seconds(row.ttft_p50_ms), "ttft_p50_ms", finite(row.ttft_p90_ms) ? `(${seconds(row.ttft_p90_ms)})` : null);
+      cell(seconds(row.commit_p50_ms), "commit_p50_ms", finite(row.commit_p90_ms) ? `(${seconds(row.commit_p90_ms)})` : null);
+      cell(seconds(row.pause_commit_mean_ms), "pause_commit_mean_ms", row.pauses_total ? `${row.pauses_missed}/${row.pauses_total} missed` : null);
+      cell(percent(row.cer_mean), "cer_mean");
+      cell(percent(row.entity_exact), "entity_exact");
+      cell(percent(row.intent_accuracy), "intent_accuracy");
+      cell(percent(row.slot_accuracy), "slot_accuracy");
+      cell(row.phantom_words_total === null ? "–" : String(row.phantom_words_total));
+      tr.append(make("td", issues(row)));
+      body.append(tr);
+    }
+  }
+
+  function renderDegradation(data) {
+    const body = get("bench-degradation");
+    body.replaceChildren();
+    const original = new Map(data.summary.filter((row) => row.variation === "original").map((row) => [row.provider, row]));
+    const variations = data.variations.filter((variation) => variation.id !== "original");
+    get("bench-degradation-details").hidden = !original.size || !variations.length;
+    for (const provider of data.providers) {
+      const base = original.get(provider.id);
+      if (!base) continue;
+      for (const variation of variations) {
+        const row = data.summary.find((entry) => entry.variation === variation.id && entry.provider === provider.id);
+        if (!row) continue;
+        const delta = (key) => (finite(row[key]) && finite(base[key]) ? row[key] - base[key] : null);
+        const tr = make("tr");
+        const name = make("th", provider.label);
+        name.scope = "row";
+        tr.append(name, make("td", variation.label),
+          make("td", signed(delta("cer_mean"), (v) => `${(v * 100).toFixed(1)} pts`)),
+          make("td", signed(delta("entity_exact"), (v) => `${(v * 100).toFixed(1)} pts`)),
+          make("td", signed(delta("commit_p50_ms"), (v) => `${(v / 1000).toFixed(2)} s`)),
+          make("td", signed(delta("ttft_p50_ms"), (v) => `${(v / 1000).toFixed(2)} s`)));
+        body.append(tr);
+      }
+    }
+  }
+
+  function renderClips(data, variation) {
+    const head = get("bench-clip-head");
+    const body = get("bench-clip-rows");
+    head.replaceChildren();
+    body.replaceChildren();
+    const headings = make("tr");
+    headings.append(make("th", "Model"));
+    for (const clip of data.clips) headings.append(make("th", `${clip.id.toUpperCase()} · ${clip.title}`));
+    for (const cell of headings.children) cell.scope = "col";
+    head.append(headings);
+    for (const provider of data.providers) {
+      const entries = data.clipsDetail.filter((entry) => entry.variation === variation && entry.provider === provider.id);
+      if (!entries.length) continue;
+      const tr = make("tr");
+      const name = make("th", provider.label);
+      name.scope = "row";
+      tr.append(name);
+      for (const clip of data.clips) {
+        const entry = entries.find((item) => item.clip === clip.id);
+        let text = "–";
+        if (entry && entry.phantom_words !== null && !finite(entry.cer_mean)) text = `${entry.phantom_words} words on silence`;
+        else if (entry) text = `CER ${percent(entry.cer_mean)} · fields ${percent(entry.entity_exact)} · final ${seconds(entry.commit_mean_ms)}`;
+        tr.append(make("td", text));
+      }
+      body.append(tr);
+    }
+  }
+
+  function render() {
+    for (const code of Object.keys(languageNames)) {
+      get(`bench-lang-${code}`).setAttribute("aria-pressed", String(code === language));
+    }
+    const data = current();
+    fillVariations(data);
+    renderInfo(data);
+    get("bench-results").hidden = !data;
+    get("intent-empty").hidden = Boolean(data);
+    get("intent-empty").textContent = `No ${languageNames[language]} benchmark results are loaded yet.`;
+    if (!data) return;
+    const variation = get("bench-variation").value;
+    renderSummary(data, variation);
+    renderDegradation(data);
+    renderClips(data, variation);
+    const skipped = data.skipped || [];
+    get("bench-skipped").textContent = skipped.length ? `Not in this run: ${skipped.map((item) => `${item.label} (${item.reason})`).join("; ")}.` : "";
+  }
+
+  for (const code of Object.keys(languageNames)) {
+    get(`bench-lang-${code}`).addEventListener("click", () => {
+      language = code;
+      render();
+    });
+  }
+  get("bench-variation").addEventListener("change", render);
+  get("bench-sort").addEventListener("change", render);
+
+  // Rerun: only the local benchmark server (scripts/dev-server.cjs) offers these routes.
+  const status = get("bench-rerun-status");
+  const button = get("bench-rerun");
+  let polling;
+
+  function describe(job) {
+    if (job.state === "running") return `Running the ${languageNames[job.language] || job.language} ${job.mode === "full" ? "full benchmark" : "quick check"} · ${job.step}${job.last ? ` · ${job.last}` : ""}`;
+    if (job.state === "done") return `Finished ${new Date(job.finished).toLocaleTimeString()}. The results below are updated.`;
+    if (job.state === "failed") return `The run stopped: ${job.error}`;
+    return "Ready to rerun on this machine.";
+  }
+
+  async function reload(code) {
+    const response = await fetch(`assets/benchmarks/${code}.json`, { cache: "no-store" });
+    if (response.ok) results[code] = await response.json();
+    render();
+  }
+
+  async function poll() {
+    clearTimeout(polling);
+    try {
+      const response = await fetch("/api/bench-status", { cache: "no-store" });
+      if (!response.ok) throw new Error();
+      const job = await response.json();
+      status.textContent = describe(job);
+      button.disabled = job.state === "running";
+      if (job.state === "running") polling = setTimeout(poll, 5000);
+      else if (job.state === "done" && job.language) await reload(job.language);
+    } catch {
+      button.disabled = false;
+    }
+  }
+
+  button.addEventListener("click", async () => {
+    const mode = get("bench-mode").value;
+    const name = languageNames[language];
+    const duration = mode === "full" ? "several hours" : "about 40 minutes";
+    if (typeof confirm === "function" && !confirm(`Rerun the ${name} benchmark (${mode === "full" ? "full" : "quick check"})? It streams every recording to every ready model, uses provider credits and takes ${duration}.`)) return;
+    button.disabled = true;
+    try {
+      const response = await fetch("/api/bench-run", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ language, mode }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (response.status === 404 || response.status === 405) {
+        status.textContent = "Rerunning needs the benchmark machine: start the site there with node scripts/dev-server.cjs, or run the benchmark from bench/ and publish it.";
+        button.disabled = false;
+        return;
+      }
+      if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
+      status.textContent = describe(body);
+      polling = setTimeout(poll, 3000);
+    } catch (error) {
+      status.textContent = `Could not start the run: ${error.message}`;
+      button.disabled = false;
+    }
+  });
+
+  render();
+  if (location.hostname === "localhost" || location.hostname === "127.0.0.1") void poll();
+})();

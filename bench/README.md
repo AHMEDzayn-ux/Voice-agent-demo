@@ -68,6 +68,15 @@ To add Sinhala, put the recordings in `data/si/source/`, add `trN.txt` and `trN.
    node src/cli.js report  results/<run folder>
    ```
 
+4. Show the scored run on the site's Benchmarks tab. This writes `public/assets/benchmarks/<lang>.json`; deploy the site to publish it.
+
+   ```sh
+   node src/cli.js publish results/<run folder>
+   ```
+
+   Set `BENCH_LOCATION=cloud` and `BENCH_SITE=Singapore` on the cloud server, so the tab labels the run correctly.
+   On the machine that runs the benchmark, `node scripts/dev-server.cjs` (from the repository root) also enables the tab's **Rerun benchmark** button, which runs steps 2-4.
+
 ## Output
 
 Each run writes `results/<time>_<lang>[_label]/`:

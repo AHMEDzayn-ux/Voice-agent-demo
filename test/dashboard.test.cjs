@@ -58,7 +58,7 @@ function initDashboard(initialHash = "", runtime = {}) {
   nodes["cleanups-per-minute"].value = "6";
   nodes["hosting-count"].value = "1";
   nodes["hosting-setup"].value = "0";
-  const { testCases, ...settings } = runtime;
+  const { testCases, benchmarkResults, ...settings } = runtime;
   const browser = {
     document: { getElementById: (id) => nodes[id], createElement: node },
     requestAnimationFrame: () => 1, cancelAnimationFrame() {}, performance: { now: () => 123 },
@@ -72,7 +72,8 @@ function initDashboard(initialHash = "", runtime = {}) {
   };
   browser.window = browser;
   const sandbox = vm.createContext(browser);
-  for (const file of ["recorded-scenarios.js", "intent-labels.js", "demo-core.js", "live-wire.js", "live-azure.js", "app.js", "live.js"]) {
+  for (const file of ["recorded-scenarios.js", "intent-labels.js", "demo-core.js", "live-wire.js", "live-azure.js", "benchmark-data.js", "benchmark.js", "app.js", "live.js"]) {
+    if (file === "benchmark.js" && benchmarkResults) browser.BenchmarkResults = benchmarkResults;
     if (file === "app.js" && testCases) {
       Object.assign(browser.RecordedScenarios, testCases);
     }
@@ -214,7 +215,7 @@ test("benchmark catalog holds only exported recordings and publishes no old resu
   const { recordings, groups } = browser.RecordedScenarios;
   assert.ok(recordings.every((recording) => /^assets\/recordings\/(si|ta)\/\w+\/tr\d+\.flac$/.test(recording.audio)));
   assert.ok(recordings.every((recording) => groups[recording.id.split("/")[0]]?.language === recording.language));
-  assert.match(nodes["intent-empty"].textContent || html, /No benchmark results are loaded/);
+  if (!Object.keys(browser.BenchmarkResults).length) assert.match(nodes["intent-empty"].textContent, /No Tamil benchmark results are loaded yet/);
   assert.equal(nodes["intent-archive"], undefined);
   assert.equal(nodes["historic-latency"], undefined);
 });
@@ -1376,4 +1377,52 @@ test("session endpoint mints benchmark-model credentials only when the live page
   assert.deepEqual(bodies.gladia.language_config, { languages: ["ta"], code_switching: true });
   assert.deepEqual(tamil.body.geminiTranscribeSetup, bodies["models/gemini-transcribe-live-1"]);
   assert.doesNotMatch(JSON.stringify(tamil.body), /example-.*secret/);
+});
+
+test("benchmarks tab shows published results by language and audio version", () => {
+  const row = (variation, provider, values) => ({
+    variation, provider, attempts: 2, errors: 0, network_limited: 0, ttft_from_final: 0, forced_finals: 0, final_turns_missed: 0,
+    pauses_missed: 0, pauses_total: 4, phantom_words_total: 0, silence_clips: 1, ttft_p90_ms: 900, commit_p90_ms: 1500, ...values,
+  });
+  const ta = {
+    language: "ta", name: "Tamil", run_id: "r1", started: "2026-12-17T10:00:00Z", location: "local", site: null, git: "abc1234",
+    repeats: 1, warmup: 0, stream: { chunkMs: 50, tailSeconds: 3, endpointingMs: 400 },
+    clips: [{ id: "tr1", title: "Balance and card limit" }, { id: "tr5", title: "Silence" }],
+    variations: [{ id: "original", label: "Original" }, { id: "telephony_noise", label: "Phone line + office noise" }],
+    providers: [{ id: "deepgram/nova-3", label: "Deepgram Nova-3" }, { id: "sarvam/saaras:v4", label: "Sarvam Saaras v4" }],
+    skipped: [{ id: "google/chirp_2", label: "Google Chirp 2", reason: "disabled" }],
+    extraction: { scored: 8, model: "gemini-3.5-flash", prompt: "v2" },
+    summary: [
+      row("original", "deepgram/nova-3", { ttft_p50_ms: 600, commit_p50_ms: 1000, cer_mean: 0.12, entity_exact: 0.5, intent_accuracy: 1, slot_accuracy: 0.6 }),
+      row("original", "sarvam/saaras:v4", { ttft_p50_ms: 550, commit_p50_ms: 800, cer_mean: 0.08, entity_exact: 0.75, intent_accuracy: 1, slot_accuracy: 0.8, network_limited: 1 }),
+      row("telephony_noise", "deepgram/nova-3", { ttft_p50_ms: 700, commit_p50_ms: 1100, cer_mean: 0.2, entity_exact: 0.25 }),
+      row("telephony_noise", "sarvam/saaras:v4", { ttft_p50_ms: 600, commit_p50_ms: 900, cer_mean: 0.1, entity_exact: 0.75 }),
+    ],
+    clipsDetail: [
+      { variation: "original", provider: "sarvam/saaras:v4", clip: "tr1", cer_mean: 0.08, entity_exact: 0.5, commit_mean_ms: 800, phantom_words: null },
+      { variation: "original", provider: "sarvam/saaras:v4", clip: "tr5", cer_mean: null, entity_exact: null, commit_mean_ms: null, phantom_words: 0 },
+    ],
+  };
+  const { nodes } = initDashboard("#benchmark", { benchmarkResults: { ta } });
+  assert.equal(nodes["bench-results"].hidden, false);
+  assert.equal(nodes["intent-empty"].hidden, true);
+  assert.match(nodes["bench-run-info"].textContent, /Local run.*home network.*1 run per recording.*50 ms chunks.*gemini-3\.5-flash \(prompt v2\)/);
+  assert.match(nodes["bench-run-info"].textContent, /use a cloud run for latency decisions/);
+  assert.deepEqual(nodes["bench-variation"].children.map((option) => option.value), ["original", "telephony_noise"]);
+  nodes["bench-variation"].value = "original";
+  nodes["bench-variation"].callbacks.change();
+  const rows = nodes["bench-rows"].children;
+  assert.deepEqual(rows.map((tr) => tr.children[0].textContent), ["Sarvam Saaras v4", "Deepgram Nova-3"]);
+  assert.equal(rows[0].children[5].textContent, "75.0%");
+  assert.equal(rows[0].children[5].className, "best");
+  assert.match(rows[0].children[9].textContent, /1 network-delayed/);
+  assert.match(nodes["bench-degradation"].children[0].textContent, /Deepgram Nova-3Phone line \+ office noise\+8\.0 pts−25\.0 pts\+0\.10 s/);
+  assert.match(nodes["bench-clip-rows"].children[0].textContent, /CER 8\.0%.*0 words on silence/);
+  assert.match(nodes["bench-skipped"].textContent, /Google Chirp 2/);
+  nodes["bench-lang-si"].callbacks.click();
+  assert.equal(nodes["bench-lang-si"]["aria-pressed"], "true");
+  assert.equal(nodes["bench-results"].hidden, true);
+  assert.match(nodes["intent-empty"].textContent, /No Sinhala benchmark results/);
+  nodes["bench-lang-ta"].callbacks.click();
+  assert.equal(nodes["bench-results"].hidden, false);
 });

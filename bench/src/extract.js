@@ -177,7 +177,7 @@ async function extractRun({ config, env, root, dir }) {
       fs.writeFileSync(cacheFile, JSON.stringify(cache));
     }
     rows.push({ attempt: attempt.attempt, provider: attempt.provider, clip: attempt.clip, variation: attempt.variation,
-      model: llm.model, fingerprint: llm.fingerprint, output: cache[key], ...score(config, labels[attempt.clip], cache[key]) });
+      model: llm.model, fingerprint: llm.fingerprint, prompt_version: PROMPT_VERSION, output: cache[key], ...score(config, labels[attempt.clip], cache[key]) });
   }
   fs.writeFileSync(path.join(dir, "extraction.jsonl"), rows.map((row) => JSON.stringify(row)).join("\n") + (rows.length ? "\n" : ""));
   return rows;
