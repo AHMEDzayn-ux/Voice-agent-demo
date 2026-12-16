@@ -25,6 +25,8 @@
   const durationLimit = 120;
   const sampleRate = 16000;
   const groqChunkBytes = 4 * sampleRate * 2;
+  // 50 ms chunks, as in the benchmark runner: at 20 ms, distant providers fell behind.
+  const frameSamples = sampleRate / 20;
   const cleanupContextLimit = 480;
   const intentPreviewInterval = 8000;
   const maxIntentPreviews = 3;
@@ -1085,8 +1087,8 @@
     playback.start(run.playback.startedAt);
     function next() {
       if (current !== run || run.stopping) return;
-      sendFrame(run, pcm.slice(offset, offset + 320).buffer);
-      offset += 320;
+      sendFrame(run, pcm.slice(offset, offset + frameSamples).buffer);
+      offset += frameSamples;
       if (offset >= pcm.length) {
         if (run.playback.ended) stop();
         return;

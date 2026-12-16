@@ -439,7 +439,7 @@ test("OpenAI joins deltas and keeps committed turn order when finals arrive out 
   assert.deepEqual(transcript.text(), { raw: "First Second", interim: "" });
 });
 
-test("microphone worklet produces 20 ms PCM packets and flushes its tail", () => {
+test("microphone worklet produces 50 ms PCM packets and flushes its tail", () => {
   const packets = [];
   const AudioWorkletProcessor = class {
     port = { postMessage: (value) => packets.push(value) };
@@ -451,12 +451,12 @@ test("microphone worklet produces 20 ms PCM packets and flushes its tail", () =>
   const worklet = new Processor();
   const block = new Float32Array(128).fill(1);
   block[0] = -1;
-  for (let i = 0; i < 4; i++) worklet.process([[block]]);
+  for (let i = 0; i < 7; i++) worklet.process([[block]]);
   assert.equal(packets.length, 1);
-  assert.equal(packets[0].byteLength, 640);
+  assert.equal(packets[0].byteLength, 1600);
   assert.deepEqual(Array.from(new Int16Array(packets[0]).slice(0, 2)), [-32768, 32767]);
   worklet.port.onmessage({ data: "stop" });
-  assert.equal(packets[1].byteLength, 384);
+  assert.equal(packets[1].byteLength, 192);
   assert.equal(packets[2], "flushed");
   worklet.process([[block]]);
   assert.equal(packets.length, 3);
@@ -571,8 +571,8 @@ test("recording automatically streams to configured providers and shares identic
     constructor(_channels, _length, rate) { assert.equal(rate, 16000); }
     async decodeAudioData() {
       return {
-        length: 640, numberOfChannels: 1, duration: 0.04,
-        getChannelData: () => new Float32Array(640).fill(0.5),
+        length: 1600, numberOfChannels: 1, duration: 0.1,
+        getChannelData: () => new Float32Array(1600).fill(0.5),
       };
     }
   }
@@ -696,14 +696,14 @@ test("recording automatically streams to configured providers and shares identic
   completeGeminiSetup();
   await starting;
   assert.deepEqual(requested, [audio, "/api/live-session"]);
-  assert.equal(playback.buffer.length, 640);
+  assert.equal(playback.buffer.length, 1600);
   assert.equal(playing, true);
   startupHeartbeat();
   assert.equal(keepAlive.length, 1);
   assert.match(nodes["live-status"].textContent, /Playing and streaming/);
   assert.equal(readyRows[0].children[1].children[3].hidden, true);
   assert.equal(nodes["live-progress"].hidden, false);
-  assert.equal(nodes["live-progress"].max, 0.04);
+  assert.equal(nodes["live-progress"].max, 0.1);
   const streamed = ["deepgram", "gemini", "gemini-4-live", "azure", "openai", "groq"];
   const streamedPanels = nodes["live-feeds"].children.filter((panel) => streamed.includes(panel.className.split(" ").at(-1)));
   assert.equal(streamedPanels.length, streamed.length);
@@ -716,18 +716,18 @@ test("recording automatically streams to configured providers and shares identic
     assert.equal(timing.textContent, "Interim received at recording 0:00.0");
   }
   assert.equal(sent.deepgram.length, 1);
-  assert.equal(clocks[0].delay, 20);
-  audioTime += 0.02;
+  assert.equal(clocks[0].delay, 50);
+  audioTime += 0.05;
   tick();
-  assert.ok(Math.abs(nodes["live-progress"].value - 0.02) < 0.000001);
+  assert.ok(Math.abs(nodes["live-progress"].value - 0.05) < 0.000001);
   clocks.shift().callback();
   assert.equal(sent.deepgram.length, 2);
   assert.deepEqual(sent.deepgram, sent.gemini);
   assert.deepEqual(sent.gemini, sent["gemini-4-live"]);
   assert.deepEqual(sent.deepgram, sent.azure);
-  assert.equal(sent.deepgram[0].byteLength, 640);
+  assert.equal(sent.deepgram[0].byteLength, 1600);
   assert.equal(sent.openai.length, 2);
-  assert.equal(sent.openai[0].byteLength, 960);
+  assert.equal(sent.openai[0].byteLength, 2400);
   assert.equal(sent.openai[0].readInt16LE(0), sent.deepgram[0].readInt16LE(0));
   assert.equal(clocks.length, 0);
   assert.equal(playing, true);
@@ -776,8 +776,9 @@ test("recording automatically streams to configured providers and shares identic
   nodes["live-stage"].value = "raw";
   nodes["live-stage"].callbacks.change();
   playback.onended();
-  assert.equal(sent.openai[2].byteLength, 2880);
-  assert.equal(nodes["live-progress"].value, 0.04);
+  // 100 ms is already enough for OpenAI to commit, so no padding is appended.
+  assert.equal(sent.openai.length, 2);
+  assert.equal(nodes["live-progress"].value, 0.1);
   assert.equal(contextClosed, false);
   await new Promise(setImmediate);
   assert.equal(azureClosed, true);

@@ -10,7 +10,13 @@ Run the dependency-free checks with Node:
 node --test
 ```
 
-For a static preview, serve the frontend:
+To try the whole site with its API routes, run the local server. It reads the keys from .env:
+
+```sh
+node scripts/dev-server.cjs     # http://localhost:3000
+```
+
+For a static preview without the API routes, serve the frontend:
 
 ```sh
 python -m http.server 8080 --directory public

@@ -1,9 +1,10 @@
 "use strict";
 
+// Sends 50 ms of 16 kHz PCM per message, the same chunk size as recordings and the benchmark runner.
 class BenchmarkPCM extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.frame = new Int16Array(320);
+    this.frame = new Int16Array(800);
     this.offset = 0;
     this.active = true;
     this.port.onmessage = ({ data }) => {
@@ -27,7 +28,7 @@ class BenchmarkPCM extends AudioWorkletProcessor {
       this.frame[this.offset++] = bounded < 0 ? bounded * 32768 : bounded * 32767;
       if (this.offset === this.frame.length) {
         this.send(this.frame);
-        this.frame = new Int16Array(320);
+        this.frame = new Int16Array(800);
         this.offset = 0;
       }
     }
