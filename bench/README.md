@@ -76,7 +76,7 @@ Some providers do not support Sinhala: Sarvam and Chariot are disabled in `confi
    node src/cli.js publish results/<run folder>
    ```
 
-   Set `BENCH_LOCATION=cloud` and `BENCH_SITE=Singapore` on the cloud server, so the tab labels the run correctly.
+   Set `BENCH_LOCATION=cloud` and `BENCH_SITE=Azure Korea Central (Seoul)` on the cloud server, so the tab labels the run correctly.
    The tab's **Rerun benchmark** button runs steps 2-4: on the deployed site through the cloud benchmark server (see "Rerun from the website"), and on `node scripts/dev-server.cjs` on this machine.
 
 ## Output
@@ -97,7 +97,7 @@ The runner records `send_backlog_max_ms`: how much audio waited in the socket be
 If this value is more than 100 ms, the attempt is "network-limited" and its latency is not valid.
 On a home connection, 12 parallel streams fill the upload and add several seconds of delay.
 
-Run the benchmark on a cloud VM in Singapore (near `southeastasia` and `asia-southeast1`).
+Run the benchmark on a cloud VM near Sri Lanka. Pick a region where every provider accepts connections: OpenAI and the Gemini API refuse Hong Kong, so a VM in Azure `eastasia` cannot test them. The current VM is in Azure `koreacentral` (Seoul).
 Use `--parallel` to limit how many providers stream at the same time, and check the "Net-limited" column in `summary.md`.
 
 ## Deploy with Docker
@@ -122,7 +122,7 @@ The **Rerun benchmark** button asks a benchmark server in the cloud to run it, s
 
 1. Create a Linux VM in Singapore, for example 2 vCPU and 4 GB RAM, with Docker.
 2. Make a token: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
-3. On the VM, put the provider keys in `.env` with `BENCH_WORKER_TOKEN=<token>`, `BENCH_LOCATION=cloud` and `BENCH_SITE=Singapore`.
+3. On the VM, put the provider keys in `.env` with `BENCH_WORKER_TOKEN=<token>`, `BENCH_LOCATION=cloud` and `BENCH_SITE=Azure Korea Central (Seoul)`.
 4. Build and start the server (from the repository root):
 
    ```sh
