@@ -5,7 +5,7 @@
 const fs = require("fs");
 const path = require("path");
 const { readJsonLines } = require("./jsonl");
-const { summarize, stats } = require("./report");
+const { summarize, stats, loadAttempts } = require("./report");
 const { variationLabels } = require("./site");
 
 function perClip(attempts, extraction) {
@@ -53,7 +53,7 @@ function bundle(site) {
 
 function publish({ config, root, dir }) {
   const run = JSON.parse(fs.readFileSync(path.join(dir, "run.json"), "utf8"));
-  const attempts = readJsonLines(path.join(dir, "attempts.jsonl"));
+  const { attempts } = loadAttempts(dir);
   const extraction = readJsonLines(path.join(dir, "extraction.jsonl"));
   const labels = Object.fromEntries(config.providers.map((spec) => [spec.id, spec.label || spec.id]));
   const site = path.resolve(root, "..", "public");

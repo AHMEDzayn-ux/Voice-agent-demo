@@ -4,6 +4,27 @@
 const fs = require("fs");
 const path = require("path");
 const { readJsonLines } = require("./jsonl");
+const { cer } = require("./metrics");
+
+// Reads a run's attempts and scores CER again against the current references in data/<lang>/,
+// so a corrected reference or a new accepted spelling applies to runs that were already made.
+function loadAttempts(dir) {
+  const run = JSON.parse(fs.readFileSync(path.join(dir, "run.json"), "utf8"));
+  const attempts = readJsonLines(path.join(dir, "attempts.jsonl"));
+  const dataDir = path.join(__dirname, "..", "data", run.language);
+  const references = new Map();
+  for (const row of attempts) {
+    if (row.error || row.cer === null || row.cer === undefined) continue;
+    if (!references.has(row.clip)) {
+      const file = path.join(dataDir, `${row.clip}.txt`);
+      references.set(row.clip, fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim() : null);
+    }
+    const reference = references.get(row.clip);
+    const value = reference ? cer(reference, row.transcript || "") : null;
+    if (value !== null) row.cer = Math.round(value * 10000) / 10000;
+  }
+  return { run, attempts };
+}
 
 function stats(values) {
   const list = values.filter((value) => typeof value === "number" && Number.isFinite(value)).sort((a, b) => a - b);
@@ -130,8 +151,7 @@ const attemptColumns = ["run_id", "attempt", "language", "clip", "variation", "r
   "slots_total", "critical_correct", "critical_total", "transcript"];
 
 function report(dir) {
-  const run = JSON.parse(fs.readFileSync(path.join(dir, "run.json"), "utf8"));
-  const attempts = readJsonLines(path.join(dir, "attempts.jsonl"));
+  const { run, attempts } = loadAttempts(dir);
   const extraction = readJsonLines(path.join(dir, "extraction.jsonl"));
   const summary = summarize(attempts, extraction);
   const scored = new Map(extraction.map((row) => [`${row.attempt}|${row.provider}`, row]));
@@ -144,4 +164,4 @@ function report(dir) {
   return { summary, text, extracted: extraction.length };
 }
 
-module.exports = { report, summarize, stats };
+module.exports = { report, summarize, stats, loadAttempts };

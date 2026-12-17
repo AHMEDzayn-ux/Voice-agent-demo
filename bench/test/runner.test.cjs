@@ -8,7 +8,7 @@ const { canonical, score } = require("../src/extract");
 const { speechSegments, pauses } = require("../src/speech-timing");
 const { chooseRate } = require("../src/audio");
 const { loopNoise } = require("../src/prepare");
-const { summarize } = require("../src/report");
+const { summarize, loadAttempts } = require("../src/report");
 const config = require("../config/ta.json");
 
 test("normalization applies NFC, removes zero-width joiners and ignores punctuation and spaces", () => {
@@ -166,4 +166,29 @@ test("benchmark server needs its token and validates runs", async (t) => {
   assert.equal(bad.status, 400);
   const results = await fetch(`${base}/results`, { headers: auth });
   assert.equal(typeof (await results.json()), "object");
+});
+
+test("numbers are scored per spoken chunk, so digits, words and a mix of both all count as correct", () => {
+  const reference = "{zero|0} {zero|0}, {seventy-seven|77}, {forty-eight|48}.";
+  assert.equal(cer(reference, "0077 48"), 0);
+  assert.equal(cer(reference, "zero zero seventy seven forty eight"), 0);
+  assert.equal(cer(reference, "0077, forty-eight"), 0);
+  assert.ok(cer(reference, "0077 49") > 0);
+});
+
+test("report scores CER again against the current reference, not the value saved at run time", () => {
+  const fs = require("fs");
+  const os = require("os");
+  const path = require("path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bench-rescore-"));
+  fs.writeFileSync(path.join(dir, "run.json"), JSON.stringify({ language: "en" }));
+  const rows = [
+    { clip: "tr4", error: null, cer: 0.9, transcript: fs.readFileSync(path.join(__dirname, "..", "data", "en", "tr4.txt"), "utf8").replace(/\{([^|}]*)[^}]*\}/g, "$1") },
+    { clip: "tr5", error: null, cer: null, phantom_words: 0, transcript: "" },
+  ];
+  fs.writeFileSync(path.join(dir, "attempts.jsonl"), rows.map((row) => JSON.stringify(row)).join("\n") + "\n");
+  const { attempts } = loadAttempts(dir);
+  assert.equal(attempts[0].cer, 0);
+  assert.equal(attempts[1].cer, null);
+  fs.rmSync(dir, { recursive: true, force: true });
 });

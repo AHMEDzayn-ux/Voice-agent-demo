@@ -28,7 +28,7 @@ Each language has a folder `data/<lang>/`:
 | Path | Contents |
 |---|---|
 | `source/` | The original recordings (`tr1.mp4` ... `tr5.mp4`). |
-| `trN.txt` | The reference transcript, used for CER. Braces list accepted spellings of the same speech, such as `{savings\|சேவிங்ஸ்}` or `{பூஜ்ஜியம் ஏழு\|07}`. CER uses the spelling closest to each transcript, so English words in either script and numbers in words or digits all count as correct. The extraction check reads the first spelling. |
+| `trN.txt` | The reference transcript, used for CER. Braces list accepted spellings of the same speech, such as `{savings\|சேவிங்ஸ்}` or `{பூஜ்ஜியம் ஏழு\|07}`. CER uses the spelling closest to each transcript, so English words in either script and numbers in words or digits all count as correct. Give each spoken number chunk its own braces, such as `{பூஜ்ஜியம்\|0} {நாற்பத்தி எட்டு\|48}`: then a transcript that mixes digits and words is also correct. Also list formal and spoken spellings of the same word, such as `{இல்ல\|இல்லை}`. The extraction check reads the first spelling. `report` and `publish` score CER again against the current references, so a reference fix applies to old runs without a new run. |
 | `trN.json` | The intent and slot labels. Used for Checkpoint 2. `must_not` lists values that must not be extracted, such as the number before a correction. `accept` lists other values that are equally correct, such as `"beneficiary_name": ["Suresh Kumara"]` for a name that Sinhala spells two ways. |
 | `audio/<variation>/trN.wav` | The prepared audio: `original` (16 kHz), `telephony` and `telephony_noise` (8 kHz). |
 | `timing.json` | Speech start, speech end, pauses, noise gain and codec delay for each clip. |
