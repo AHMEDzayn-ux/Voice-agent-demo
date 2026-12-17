@@ -449,7 +449,53 @@
       <p class="section-note">Estimates are before taxes and credits. Budget separately for telephony, LLM text and reasoning, and any agent LLM or TTS. Gemini Live reply audio can be billable even when the demo mutes it.</p>
     </section>
     <section id="deployment" class="view" role="tabpanel" aria-labelledby="tab-deployment" tabindex="0" hidden>
-      <div class="section-title"><h2>Deployment</h2></div>
+      <div class="section-title"><h2>Deployment</h2><p>What to settle before choosing a model, and what hosting changes in the results.</p></div>
+
+      <h3 class="method-heading">Where things run now</h3>
+      <div class="table-scroll evidence-table" role="region" aria-label="Where things run now" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">Part</th><th scope="col">Location</th><th scope="col">Note</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">This website</th><td>Vercel</td><td>Demo only. Provider keys stay on the server.</td></tr>
+            <tr><th scope="row">Benchmark server</th><td>Azure Korea Central (Seoul)</td><td>Singapore is not available on our Azure subscription. OpenAI and Gemini refuse Hong Kong.</td></tr>
+            <tr><th scope="row">Azure Speech resource</th><td>Azure UAE North</td><td>Azure's latency includes the trip to the UAE.</td></tr>
+            <tr><th scope="row">Gladia</th><td>US endpoint</td><td>Gladia also has an EU endpoint.</td></tr>
+            <tr><th scope="row">Other providers</th><td>Their default global endpoints</td><td>Sarvam and Chariot are in India.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="method-heading">What hosting changes</h3>
+      <p class="section-note"><strong>Accuracy</strong> (key fields, intent, CER) does not depend on where the agent runs. <strong>Speed</strong> does: every result travels from the provider to the agent. Connection time to each provider, best of 3, measured 17 December 2026:</p>
+      <div class="table-scroll evidence-table" role="region" aria-label="Connection time by location" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">Provider</th><th scope="col">From the benchmark server (Seoul)</th><th scope="col">From an office connection (Sri Lanka)</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">ElevenLabs</th><td>5 ms</td><td>71 ms</td></tr>
+            <tr><th scope="row">Google Gemini</th><td>16 ms</td><td>110 ms</td></tr>
+            <tr><th scope="row">Azure Speech (UAE North)</th><td>139 ms</td><td>128 ms</td></tr>
+            <tr><th scope="row">Deepgram</th><td>157 ms</td><td>351 ms</td></tr>
+            <tr><th scope="row">OpenAI</th><td>2 ms</td><td>132 ms</td></tr>
+            <tr><th scope="row">Gladia (US)</th><td>190 ms</td><td>230 ms</td></tr>
+            <tr><th scope="row">Sarvam</th><td>147 ms</td><td>110 ms</td></tr>
+            <tr><th scope="row">Chariot</th><td>3 ms</td><td>110 ms</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="section-note">A very short time can mean a nearby edge server, not the place where the model runs. Speed rankings measured from Seoul can differ from rankings measured where our agent will run.</p>
+
+      <h3 class="method-heading">Before deciding</h3>
+      <ol class="method-notes">
+        <li><strong>Choose where the voice agent will be hosted</strong>, then run the cloud benchmark from that region. Use those speed numbers, not the ones from Seoul or an office connection.</li>
+        <li><strong>Data residency:</strong> call audio and customer details leave Sri Lanka with every provider. Ask compliance which countries and providers are acceptable for banking data.</li>
+        <li><strong>Region availability:</strong> check that every shortlisted provider accepts traffic from that region (OpenAI and Gemini refuse some regions, such as Hong Kong).</li>
+        <li><strong>Provider regions:</strong> where a provider offers a choice (Azure Speech region, Gladia EU or US), use the one nearest the agent.</li>
+        <li><strong>Scale and contract:</strong> concurrent stream limits, rate limits, uptime terms and pricing at our volume. Chariot has no public rate card.</li>
+        <li><strong>Untested models:</strong> Google Chirp 2 and Azure MAI-Transcribe are not in the results yet.</li>
+        <li><strong>Confidence:</strong> the published results use one run per recording. Confirm the shortlist with a full run (5 repeats) on the cloud server.</li>
+      </ol>
+
+      <h3 class="method-heading">Running this site</h3>
       <p class="section-note">Deploy the web assets and API routes together. Configure speech provider keys in the server environment and use HTTPS or localhost for microphone access.</p>
     </section>
   </main>
