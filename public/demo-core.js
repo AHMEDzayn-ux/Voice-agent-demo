@@ -325,9 +325,17 @@
     };
   }
 
+  // Rate cards checked 17 December 2026. Per-minute values are USD unless the key says otherwise.
   const prices = Object.freeze({
-    novaPerMinute: 0.0077,
+    novaPerMinute: 0.0048,
+    scribePerHour: 0.22,
+    geminiTranscribePerMinute: 0.0064,
+    sarvamInrPerMinute: 0.49,
+    usdInr: 92.21,
     openaiPerMinute: 0.017,
+    openaiTranscribePerMinute: 0.0045,
+    gladiaEurPerHour: 0.43,
+    maiPerHour: 0.54,
     geminiAudioInputPerMinute: 0.005,
     geminiAudioOutputPerMinute: 0.018,
     azurePerHour: 1,
@@ -351,15 +359,28 @@
     const groqBilledMinutes = groqChunks * prices.groqMinimumSeconds / 60;
     // Rounded mean input/output token counts from the 12 captured cleanup requests.
     const cleanupCost = (inputRate, outputRate) => requests * (214 * inputRate + 143 * outputRate) / 1000000;
+    const scribe = callerMinutes * prices.scribePerHour / 60;
+    const geminiInput = callerMinutes * prices.geminiAudioInputPerMinute;
+    const geminiOutput = replyMinutes * prices.geminiAudioOutputPerMinute;
     return {
+      geminiTranscribe: callerMinutes * prices.geminiTranscribePerMinute,
+      chariot: null,
+      scribeV3: scribe,
+      sarvam: callerMinutes * prices.sarvamInrPerMinute / prices.usdInr,
       nova: callerMinutes * prices.novaPerMinute,
-      openai: callerMinutes * prices.openaiPerMinute,
-      geminiInput: callerMinutes * prices.geminiAudioInputPerMinute,
-      geminiOutput: replyMinutes * prices.geminiAudioOutputPerMinute,
-      replyMinutes,
-      requests,
+      sarvamInr: callerMinutes * prices.sarvamInrPerMinute,
+      scribeV2: scribe,
       azure: callerMinutes * prices.azurePerHour / 60,
       azureFree: callerMinutes <= prices.azureFreeMinutes,
+      openaiTranscribe: callerMinutes * prices.openaiTranscribePerMinute,
+      openai: callerMinutes * prices.openaiPerMinute,
+      gladiaEur: callerMinutes * prices.gladiaEurPerHour / 60,
+      mai: callerMinutes * prices.maiPerHour / 60,
+      gemini4: geminiInput + geminiOutput,
+      geminiInput,
+      geminiOutput,
+      replyMinutes,
+      requests,
       groq: groqBilledMinutes * prices.groqPerHour / 60,
       groqChunks,
       groqBilledMinutes,
@@ -368,5 +389,27 @@
     };
   }
 
-  return { elapsed, score, distance, diffWords, resolveReference, primaryReference, digitsChanged, numberRevisions, repeatedZeroRevisions, hasRepeatedZero, normalizeSpokenZeroPairs, observe, estimateCosts };
+  // Overall ranking from the published benchmark results: mean share of key fields correct over every
+  // language and audio condition a model was run on, then the lower mean character error rate.
+  function rankProviders(results) {
+    const totals = new Map();
+    for (const [language, data] of Object.entries(results || {})) {
+      for (const row of data?.summary || []) {
+        if (typeof row.entity_exact !== "number" || !Number.isFinite(row.entity_exact)) continue;
+        const label = data.providers?.find((provider) => provider.id === row.provider)?.label || row.provider;
+        const entry = totals.get(row.provider) || { id: row.provider, label, fields: [], cer: [], languages: new Set() };
+        entry.fields.push(row.entity_exact);
+        if (Number.isFinite(row.cer_mean)) entry.cer.push(row.cer_mean);
+        entry.languages.add(language);
+        totals.set(row.provider, entry);
+      }
+    }
+    const mean = (values) => (values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null);
+    return [...totals.values()]
+      .map(({ id, label, fields, cer, languages }) => ({ id, label, fields: mean(fields), cer: mean(cer), languages: [...languages] }))
+      .sort((a, b) => b.fields - a.fields || (a.cer ?? 9) - (b.cer ?? 9))
+      .map((entry, index) => ({ ...entry, rank: index + 1 }));
+  }
+
+  return { elapsed, score, distance, diffWords, resolveReference, primaryReference, digitsChanged, numberRevisions, repeatedZeroRevisions, hasRepeatedZero, normalizeSpokenZeroPairs, observe, estimateCosts, rankProviders };
 });

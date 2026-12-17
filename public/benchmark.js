@@ -131,6 +131,22 @@
     for (const [term, text, className] of verdict(data)) list.append(make("dt", term), make("dd", text, className));
   }
 
+  // Best model first over every published language and audio condition.
+  function renderRanking() {
+    const body = get("bench-ranking-rows");
+    body.replaceChildren();
+    const ranking = globalThis.BenchmarkCore?.rankProviders(results) || [];
+    for (const entry of ranking) {
+      const tr = make("tr");
+      const name = make("th");
+      name.scope = "row";
+      name.append(make("span", String(entry.rank), "rank"), make("span", entry.label));
+      tr.append(name, make("td", percent(entry.fields)), make("td", percent(entry.cer)),
+        make("td", entry.languages.map((code) => languageNames[code] || code).join(", ")));
+      body.append(tr);
+    }
+  }
+
   function renderSummary(data, variation) {
     const body = get("bench-rows");
     body.replaceChildren();
@@ -143,10 +159,11 @@
     };
     pick("ttft_p50_ms", true); pick("commit_p50_ms", true); pick("pause_commit_mean_ms", true); pick("cer_mean", true);
     pick("entity_exact", false); pick("intent_accuracy", false); pick("slot_accuracy", false);
-    for (const row of rows) {
+    for (const [index, row] of rows.entries()) {
       const tr = make("tr");
-      const name = make("th", label(data, row.provider));
+      const name = make("th");
       name.scope = "row";
+      name.append(make("span", String(index + 1), "rank"), make("span", label(data, row.provider)));
       tr.append(name);
       const cell = (text, key, extra) => {
         const td = make("td", text, key && finite(row[key]) && row[key] === best[key] ? "best" : null);
@@ -224,6 +241,7 @@
     for (const code of Object.keys(languageNames)) {
       get(`bench-lang-${code}`).setAttribute("aria-pressed", String(code === language));
     }
+    renderRanking();
     const data = current();
     fillVariations(data);
     renderInfo(data);

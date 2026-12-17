@@ -5,19 +5,27 @@
   const { LiveWire: wire, BenchmarkCore: core } = window;
   if (!wire || !core) return;
   const { elapsed } = core;
-  const providers = {
-    deepgram: { name: "Deepgram", model: "Nova-3" },
-    gemini: { name: "Google", model: "Gemini 3.8 Live" },
-    "gemini-4-live": { name: "Google", model: "Gemini 4 Live" },
-    "gemini-transcribe": { name: "Google", model: "Gemini Transcribe Live" },
-    azure: { name: "Microsoft", model: "Azure Speech" },
-    openai: { name: "OpenAI", model: "GPT Live Transcribe" },
-    "openai-transcribe": { name: "OpenAI", model: "GPT Transcribe" },
-    "elevenlabs-v3": { name: "ElevenLabs", model: "Scribe v3 Live" },
-    "elevenlabs-v2": { name: "ElevenLabs", model: "Scribe v2 Realtime" },
-    gladia: { name: "Gladia", model: "Solaria-1" },
-    groq: { name: "Groq · 4 s chunks", model: "Whisper Large v3" },
+  // Models the benchmark runner tested come first, best overall first. The rest follow in a fixed order.
+  const benchmarkIds = {
+    "gemini-transcribe": "google/gemini-transcribe-live-1", "elevenlabs-v3": "elevenlabs/scribe_v3_live", deepgram: "deepgram/nova-3",
+    "elevenlabs-v2": "elevenlabs/scribe_v2_realtime", azure: "azure/speech-realtime", "openai-transcribe": "openai/gpt-transcribe",
+    openai: "openai/gpt-live-transcribe", gladia: "gladia/solaria-1",
   };
+  const ranks = new Map(core.rankProviders?.(window.BenchmarkResults).map((entry) => [entry.id, entry.rank]) || []);
+  const rankOf = (provider) => ranks.get(benchmarkIds[provider]) ?? Infinity;
+  const providers = Object.fromEntries(Object.entries({
+    "gemini-transcribe": { name: "Google", model: "Gemini Transcribe Live" },
+    "elevenlabs-v3": { name: "ElevenLabs", model: "Scribe v3 Live" },
+    deepgram: { name: "Deepgram", model: "Nova-3" },
+    "elevenlabs-v2": { name: "ElevenLabs", model: "Scribe v2 Realtime" },
+    azure: { name: "Microsoft", model: "Azure Speech" },
+    "openai-transcribe": { name: "OpenAI", model: "GPT Transcribe" },
+    openai: { name: "OpenAI", model: "GPT Live Transcribe" },
+    gladia: { name: "Gladia", model: "Solaria-1" },
+    "gemini-4-live": { name: "Google", model: "Gemini 4 Live" },
+    gemini: { name: "Google", model: "Gemini 3.8 Live" },
+    groq: { name: "Groq · 4 s chunks", model: "Whisper Large v3" },
+  }).map((entry, index) => [entry, index]).sort(([a, i], [b, j]) => rankOf(a[0]) - rankOf(b[0]) || i - j).map(([entry]) => entry));
   const defaultFeeds = ["deepgram", "gemini"];
   const pinnedFeeds = [...defaultFeeds, "openai"];
   // Both OpenAI models use the same client-side commit and transcript ordering.
@@ -33,9 +41,12 @@
   const { labels: intentLabels, normalizeSlot } = window.IntentLabels;
   const { languages = {}, groups = {}, recordings = [] } = window.RecordedScenarios || {};
   const languageNames = { si: "Sinhala", ta: "Tamil", en: "English", ...languages };
-  const languageBoxes = [get("live-lang-si"), get("live-lang-ta"), get("live-lang-en")];
+  const languageSelect = get("live-language");
   const recordingLanguage = (recording) => recording.language || "si";
-  const checkedLanguages = () => languageBoxes.filter((box) => box.checked).map((box) => box.value);
+  const checkedLanguages = () => (languageSelect.value === "all" || !languageSelect.value ? ["si", "ta", "en"] : [languageSelect.value]);
+  // The Transcript menu picks the view and, before a run, whether cleanup (and digit dictation) runs.
+  const cleanupChosen = () => ["llm", "digits"].includes(get("live-stage").value);
+  const viewStage = () => (cleanupChosen() ? "llm" : "raw");
   const fieldLabels = {
     nic: "Final NIC", nic_suffix: "Corrected NIC ending", phone: "Phone number", account: "Account number", amount_lkr: "Amount (LKR)",
     email: "Email address", delivery_before: "Delivery deadline (before)", old_road_matara_bridge: "Matara Old Road near bridge",
@@ -84,7 +95,7 @@
     }
     const available = groups.flatMap(([, items]) => items.map((item) => item.id));
     if (!available.length) {
-      const empty = make("option", shown.length ? `No ${shown.map((language) => languageNames[language]).join(" or ")} recordings yet` : "Tick a language");
+      const empty = make("option", `No ${shown.map((language) => languageNames[language]).join(" or ")} recordings yet`);
       empty.value = "";
       empty.disabled = true;
       recordingSelect.append(empty);
@@ -341,7 +352,7 @@
     const waiting = "Waiting for finalized speech…";
     let missingCleanup = finished ? "No LLM-cleaned text was returned." : waiting;
     if (canClean && !fullMode) missingCleanup = "Select Run full-call cleanup to clean this transcript.";
-    else if (run && !run.llmEnabled) missingCleanup = "Enable LLM cleanup before starting a test.";
+    else if (run && !run.llmEnabled) missingCleanup = "Choose LLM cleanup before starting a test.";
     else if (pending) missingCleanup = "Cleaning finalized chunks…";
     else if (run?.digitDictation) missingCleanup = parts.at(-1)?.batch?.llm.error || "Waiting for dictated digits.";
     const cleanupButton = get("live-review-run-cleanup");
@@ -571,7 +582,7 @@
     }
     const { raw, interim } = isOpenai(provider) ? run.openai[provider].transcript.text() : observed;
     const pipeline = run.pipeline[provider];
-    const stage = get("live-stage").value;
+    const stage = viewStage();
     const parts = finalizedParts(run, provider);
     const cleanedTranscript = stage === "llm" ? run.intent.results[provider]?.cleanedTranscript : null;
     ui.transcript.replaceChildren();
@@ -592,7 +603,7 @@
       if (run.digitDictation && !hasText) ui.transcript.append(make("span", "Waiting for verified digits.", "waiting"));
       else if (interim && !run.digitDictation) ui.transcript.append(make("span", `${hasText ? " " : ""}${interim}`, "interim"));
     } else if (stage === "llm") {
-      ui.transcript.append(make("span", run.llmEnabled ? "Waiting for finalized text." : "Enable LLM cleanup before starting a test.", "waiting"));
+      ui.transcript.append(make("span", run.llmEnabled ? "Waiting for finalized text." : "Choose LLM cleanup before starting a test.", "waiting"));
     } else {
       scoredText = raw;
       if (raw) ui.transcript.append(make("span", raw));
@@ -729,7 +740,7 @@
   }
 
   function setBusy(busy) {
-    for (const id of ["live-mic", "live-recording", "live-file", "live-llm", "live-digits", "live-lang-si", "live-lang-ta", "live-lang-en"]) get(id).disabled = busy;
+    for (const id of ["live-mic", "live-recording", "live-file", "live-language"]) get(id).disabled = busy;
     get("live-stream").disabled = busy || !recordingSelect.value;
     get("live-stop").disabled = !busy;
   }
@@ -1184,7 +1195,7 @@
       latest: {}, controller: new AbortController(),
       language: runLanguage(mode === "recording" ? clip : null),
       drains: {}, sealed: new Set(), cleanupController: new AbortController(),
-      digitDictation: get("live-digits").checked,
+      digitDictation: get("live-stage").value === "digits",
       pipeline: Object.fromEntries(Object.keys(providers).map((provider) => [provider, { parts: new Map(), pending: [], interims: new Map() }])),
       cleanupRequests: new Map(),
       recordingId: mode === "recording" ? selected : null,
@@ -1195,7 +1206,7 @@
       recordingLabel: mode === "mic" ? "Microphone recording" : file?.name || clip.label,
     };
     // LLM cleanup and intent matching are written for the Sinhala scenarios.
-    run.llmEnabled = get("live-llm").checked && run.language === "si";
+    run.llmEnabled = cleanupChosen() && run.language === "si";
     current = lastRun = run;
     get("live-intent-results").open = Boolean(run.intent.expected);
     selectReference(run.referenceKey);
@@ -1320,23 +1331,6 @@
     get("live-status").textContent = "Audio file ready. Select Play & stream to run the live test.";
   });
   get("live-stop").addEventListener("click", () => stop());
-  get("live-digits").addEventListener("change", ({ target }) => {
-    get("live-digits-help").hidden = !target.checked;
-    if (!target.checked) return;
-    get("live-llm").checked = true;
-    get("live-stage").value = "llm";
-    if (lastRun) for (const provider of Object.keys(states)) render(lastRun, provider);
-  });
-  get("live-llm").addEventListener("change", ({ target }) => {
-    const stage = get("live-stage");
-    if (target.checked) stage.value = "llm";
-    else {
-      get("live-digits").checked = false;
-      get("live-digits-help").hidden = true;
-      if (stage.value === "llm") stage.value = "raw";
-    }
-    if (lastRun) for (const provider of Object.keys(states)) render(lastRun, provider);
-  });
   reviewPanel.addEventListener("toggle", renderReview);
   reviewProvider.addEventListener("change", renderReview);
   get("live-review-run-cleanup").addEventListener("click", () => {
@@ -1347,12 +1341,10 @@
     return classifyIntent(run, provider, true, true);
   });
   recordingSelect.addEventListener("change", () => selectReference(recordingReferenceKey()));
-  for (const box of languageBoxes) {
-    box.addEventListener("change", () => {
-      refreshRecordings();
-      selectReference(recordingReferenceKey());
-    });
-  }
+  languageSelect.addEventListener("change", () => {
+    refreshRecordings();
+    selectReference(recordingReferenceKey());
+  });
   referenceInput.addEventListener("input", () => {
     references.set(selectedReference, referenceInput.value.trim());
     if (lastRun?.referenceKey === selectedReference) {
@@ -1361,6 +1353,7 @@
     renderReview();
   });
   get("live-stage").addEventListener("change", () => {
+    get("live-digits-help").hidden = get("live-stage").value !== "digits";
     if (lastRun) for (const provider of Object.keys(states)) render(lastRun, provider);
   });
   function cancelCleanup(run) {

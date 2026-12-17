@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Compare measured real-time Sinhala, Tamil and English speech-to-text latency.">
   <meta name="theme-color" content="#101e21">
-  <title>Sinhala, Tamil and English streaming STT benchmark</title>
+  <title>languagebenchmark · Sinhala, Tamil and English speech-to-text</title>
   <link rel="stylesheet" href="style.css">
   <script src="recorded-scenarios.js" defer></script>
   <script src="intent-labels.js" defer></script>
@@ -20,7 +20,7 @@
 <body>
   <header class="masthead">
     <div class="wrap masthead-inner">
-      <div class="wordmark"><span class="brand-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><h1>Voice transcription demo</h1></div>
+      <div class="wordmark"><h1>languagebenchmark</h1></div>
       <div class="masthead-nav">
         <div class="view-tabs" role="tablist" aria-label="Comparison views">
           <button type="button" id="tab-live" role="tab" aria-selected="true" aria-controls="live">Live test</button>
@@ -68,12 +68,12 @@
         <div class="live-session-bar">
           <div class="live-controls">
             <div class="clip-select"><label for="live-recording">Recording</label><select id="live-recording"></select></div>
-            <fieldset class="language-filter" aria-describedby="live-language-help">
-              <legend>Languages</legend>
-              <label><input id="live-lang-si" type="checkbox" value="si" checked> Sinhala</label>
-              <label><input id="live-lang-ta" type="checkbox" value="ta" checked> Tamil</label>
-              <label><input id="live-lang-en" type="checkbox" value="en" checked> English</label>
-            </fieldset>
+            <div class="clip-select language-select"><label for="live-language">Language</label><select id="live-language" aria-describedby="live-language-help">
+              <option value="all">All</option>
+              <option value="si">Sinhala</option>
+              <option value="ta">Tamil</option>
+              <option value="en">English</option>
+            </select></div>
             <label class="file-action">Choose file<input id="live-file" type="file" accept="audio/*,.wav,.mp3,.m4a,.mp4,.ogg"></label>
           </div>
           <div class="live-actions">
@@ -85,15 +85,14 @@
         </div>
         <progress id="live-progress" class="live-progress" max="1" value="0" aria-label="Recording playback position" hidden></progress>
         <p class="player-status" id="live-status" role="status">Recordings play and stream at 1×. Limit two minutes.</p>
-        <p class="player-status" id="live-language-help">Recordings use their own language. The microphone and your own files use the language you tick, or Sinhala if more than one is ticked.</p>
+        <p class="player-status" id="live-language-help">The microphone and your own files use the chosen language, or Sinhala for All.</p>
       </div>
       <div class="live-view-tools">
-        <label>Transcript <select id="live-stage">
-          <option value="raw">Raw transcript</option>
+        <label>Transcript <select id="live-stage" aria-describedby="live-digits-help">
+          <option value="raw">Raw</option>
           <option value="llm">LLM cleanup</option>
+          <option value="digits">LLM cleanup, digit dictation</option>
         </select></label>
-        <label><input id="live-llm" type="checkbox"> LLM cleanup</label>
-        <label><input id="live-digits" type="checkbox" aria-describedby="live-digits-help"> Digit dictation</label>
       </div>
       <p id="live-digits-help" class="live-provider-notices" hidden>Speak only the identifier, in digits or groups. LLM cleanup joins the groups as they arrive.</p>
       <p id="live-provider-notices" role="status" class="live-provider-notices" hidden></p>
@@ -190,6 +189,12 @@
       <div class="section-title">
         <h2>Which model gets the call right?</h2>
       </div>
+      <div class="table-scroll evidence-table bench-ranking" role="region" aria-label="Overall model ranking" tabindex="0">
+        <table role="table">
+          <thead><tr><th scope="col">Overall ranking</th><th scope="col">Key fields correct<small>all languages and audio</small></th><th scope="col">Character error rate</th><th scope="col">Languages tested</th></tr></thead>
+          <tbody id="bench-ranking-rows"></tbody>
+        </table>
+      </div>
       <div class="bench-controls">
         <div class="segmented" role="group" aria-label="Language">
           <button type="button" id="bench-lang-ta" aria-pressed="true">Tamil</button>
@@ -273,31 +278,39 @@
       </section>
     </section>
     <section id="costs" class="view" role="tabpanel" aria-labelledby="tab-costs" tabindex="0" hidden>
-      <div class="section-title"><h2>Monthly cost calculator</h2><p>Provider rate cards checked <time datetime="2026-11-25">25 November 2026</time>. Estimates in USD.</p></div>
+      <div class="section-title"><h2>Monthly cost</h2><p>Rate cards checked <time datetime="2026-12-17">17 December 2026</time>. Models in benchmark rank order. Estimates in USD unless shown.</p></div>
       <div class="cost-inputs cost-main-input">
         <label>Caller audio minutes per month<input id="minutes" type="number" min="0" step="any" value="10000" aria-describedby="audio-hours"></label>
         <p id="audio-hours" class="section-note"></p>
       </div>
       <details class="per-call">
-        <summary>Change estimate assumptions</summary>
+        <summary>Assumptions</summary>
         <div class="cost-inputs">
           <label>Typical call length in minutes<input id="call-minutes" type="number" min="0.1" step="any" value="3"><small>Used for Groq’s final audio chunk on each call.</small></label>
-          <label>Gemini reply minutes per 100 caller minutes<input id="reply-minutes-per-100" type="number" min="0" step="any" value="30"><small>Use 0 for an audio-input-only estimate.</small></label>
-          <label>LLM cleanup runs per caller minute<input id="cleanups-per-minute" type="number" min="0" step="any" value="6"><small>Six assumes one cleanup request per ten seconds of caller audio.</small></label>
+          <label>Gemini Live reply minutes per 100 caller minutes<input id="reply-minutes-per-100" type="number" min="0" step="any" value="30"><small>Use 0 for an audio-input-only estimate.</small></label>
+          <label>LLM cleanup runs per caller minute<input id="cleanups-per-minute" type="number" min="0" step="any" value="6"><small>Six is one cleanup request per ten seconds of caller audio.</small></label>
         </div>
-        <p class="section-note">Cleanup assumes 214 input and 143 output tokens per request, as a budgeting estimate. Actual chunk sizes and context affect billing.</p>
+        <p class="section-note">Cleanup assumes 214 input and 143 output tokens per request. Actual chunk sizes and context affect billing.</p>
       </details>
       <p id="cost-error" class="section-note" role="status" hidden>Enter zero or more for audio, replies, and cleanup, and at least 0.1 minutes for typical call length.</p>
-      <div class="table-scroll evidence-table value-table" role="region" aria-label="Transcription rates and monthly estimates" tabindex="0">
+      <div class="table-scroll evidence-table value-table cost-table" role="region" aria-label="Transcription rates and monthly estimates" tabindex="0">
         <table role="table">
-          <thead><tr><th scope="col">Transcription</th><th scope="col">Rate and billing basis</th><th scope="col">Est. / month</th><th scope="col">Evidence</th></tr></thead>
+          <thead><tr><th scope="col">Transcription</th><th scope="col">Rate</th><th scope="col">Est. / month</th><th scope="col">Benchmark</th><th scope="col">Source</th></tr></thead>
           <tbody>
-            <tr><th scope="row">Deepgram Nova-3</th><td>$0.0077/audio min for monolingual streaming at the regular pay-as-you-go rate.</td><td><output id="cost-nova">—</output></td><td><a href="https://deepgram.com/pricing#speech-to-text">Deepgram pricing</a></td></tr>
-            <tr><th scope="row">Gemini 3.8 Live</th><td>Approx. $0.005/caller audio min + $0.018/reply audio min. Text $0.75 in / $4.50 out per 1M tokens.</td><td><output id="cost-gemini">—</output><small id="cost-gemini-details"></small></td><td><a href="https://aistudio.google.com/docs/pricing#gemini-3.8-live">Google rate card</a></td></tr>
-            <tr><th scope="row">Azure Speech Standard</th><td>$1/audio hour in North Central US, Southeast Asia and UAE North. Billed per second.</td><td><output id="cost-azure">—</output></td><td><a href="https://prices.azure.com/api/retail/prices?$filter=productName%20eq%20%27Azure%20Speech%27%20and%20meterName%20eq%20%27S1%20Speech%20To%20Text%27%20and%20%28armRegionName%20eq%20%27northcentralus%27%20or%20armRegionName%20eq%20%27southeastasia%27%20or%20armRegionName%20eq%20%27uaenorth%27%29">Microsoft retail meter</a></td></tr>
-            <tr><th scope="row">Azure Speech Free F0</th><td>Up to 5 audio hours/month, where the tier is available.</td><td><output id="cost-azure-free">—</output></td><td><a href="https://azure.microsoft.com/en-us/pricing/details/speech/">Azure Speech pricing</a></td></tr>
-            <tr><th scope="row">OpenAI GPT Live Transcribe</th><td>$0.017/input audio min.</td><td><output id="cost-openai">—</output></td><td><a href="https://developers.openai.com/api/docs/models/gpt-live-transcribe">OpenAI model pricing</a></td></tr>
-            <tr><th scope="row">Groq Whisper Large v3</th><td>$0.111/billed audio hour. Each 4 s request is billed for at least 10 s. The estimate rounds up chunks per call using the average call length.</td><td><output id="cost-groq">—</output><small id="cost-groq-details"></small></td><td><a href="https://console.groq.com/docs/speech-to-text">Groq rates and minimum</a></td></tr>
+            <tr><th scope="row">Gemini Transcribe Live</th><td>$2.50 / 1M audio tokens in, $15 / 1M text out. About $0.0064 / min (Google’s estimate).</td><td><output id="cost-gemini-transcribe">—</output></td><td id="cost-rank-gemini-transcribe">—</td><td><a href="https://aistudio.google.com/docs/pricing">Google</a></td></tr>
+            <tr><th scope="row">Chariot (high accuracy, balanced)</th><td>No public rate card.</td><td><output id="cost-chariot">Not published</output></td><td id="cost-rank-chariot">—</td><td><a href="https://platform.chariot.in/">Chariot</a></td></tr>
+            <tr><th scope="row">ElevenLabs Scribe v3 Live</th><td>$0.22 / audio hour, billed per second.</td><td><output id="cost-scribe-v3">—</output></td><td id="cost-rank-scribe-v3">—</td><td><a href="https://elevenlabs.io/pricing/api">ElevenLabs</a></td></tr>
+            <tr><th scope="row">Sarvam Saaras v4, v3</th><td>₹0.49 / min before GST, one rate for both. USD at ₹92.21.</td><td><output id="cost-sarvam">—</output><small id="cost-sarvam-details"></small></td><td id="cost-rank-sarvam">—</td><td><a href="https://docs.sarvam.ai/api/pricing">Sarvam</a></td></tr>
+            <tr><th scope="row">Deepgram Nova-3</th><td>$0.0048 / min, monolingual streaming. Promotional rate; the list rate is $0.0077.</td><td><output id="cost-nova">—</output></td><td id="cost-rank-nova">—</td><td><a href="https://deepgram.com/pricing">Deepgram</a></td></tr>
+            <tr><th scope="row">ElevenLabs Scribe v2 Realtime</th><td>$0.22 / audio hour, billed per second.</td><td><output id="cost-scribe-v2">—</output></td><td id="cost-rank-scribe-v2">—</td><td><a href="https://elevenlabs.io/pricing/api">ElevenLabs</a></td></tr>
+            <tr><th scope="row">Azure Speech Standard</th><td>$1 / audio hour, billed per second. Free F0 tier: 5 h / month.</td><td><output id="cost-azure">—</output><small id="cost-azure-free"></small></td><td id="cost-rank-azure">—</td><td><a href="https://azure.microsoft.com/en-us/pricing/details/speech/">Microsoft</a></td></tr>
+            <tr><th scope="row">GPT Transcribe</th><td>$0.0045 / input audio min.</td><td><output id="cost-openai-transcribe">—</output></td><td id="cost-rank-openai-transcribe">—</td><td><a href="https://developers.openai.com/api/docs/pricing">OpenAI</a></td></tr>
+            <tr><th scope="row">GPT Live Transcribe</th><td>$0.017 / input audio min.</td><td><output id="cost-openai">—</output></td><td id="cost-rank-openai">—</td><td><a href="https://developers.openai.com/api/docs/pricing">OpenAI</a></td></tr>
+            <tr><th scope="row">Gladia Solaria-1</th><td>€0.43 / audio hour up to 100 h / month, lower at volume. Prepaid.</td><td><output id="cost-gladia">—</output></td><td id="cost-rank-gladia">—</td><td><a href="https://www.gladia.io/pricing">Gladia</a></td></tr>
+            <tr><th scope="row">Azure MAI-Transcribe-2</th><td>$0.54 / audio hour list rate. A lower promotional rate runs until 31 December 2026.</td><td><output id="cost-mai">—</output></td><td id="cost-rank-mai">Not run yet</td><td><a href="https://azure.microsoft.com/en-us/pricing/details/speech/">Microsoft</a></td></tr>
+            <tr><th scope="row">Gemini 4 Live</th><td>About $0.005 / caller min + $0.018 / reply audio min (Google’s estimates).</td><td><output id="cost-gemini-4">—</output></td><td id="cost-rank-gemini-4">Live test only</td><td><a href="https://aistudio.google.com/docs/pricing">Google</a></td></tr>
+            <tr><th scope="row">Gemini 3.8 Live</th><td>About $0.005 / caller min + $0.018 / reply audio min.</td><td><output id="cost-gemini">—</output><small id="cost-gemini-details"></small></td><td id="cost-rank-gemini">Live test only</td><td><a href="https://aistudio.google.com/docs/pricing#gemini-3.8-live">Google</a></td></tr>
+            <tr><th scope="row">Groq Whisper Large v3</th><td>$0.111 / billed audio hour. Each 4 s request is billed for at least 10 s.</td><td><output id="cost-groq">—</output><small id="cost-groq-details"></small></td><td id="cost-rank-groq">Live test only</td><td><a href="https://console.groq.com/docs/speech-to-text">Groq</a></td></tr>
           </tbody>
         </table>
       </div>
@@ -305,16 +318,16 @@
       <p id="cost-cleanup-volume" class="section-note"></p>
       <div class="table-scroll evidence-table value-table" role="region" aria-label="Cleanup rates and monthly estimates" tabindex="0">
         <table role="table">
-          <thead><tr><th scope="col">Cleanup</th><th scope="col">Rate and billing basis</th><th scope="col">Est. / month</th><th scope="col">Evidence</th></tr></thead>
+          <thead><tr><th scope="col">Cleanup</th><th scope="col">Rate</th><th scope="col">Est. / month</th><th scope="col">Source</th></tr></thead>
           <tbody>
-            <tr><th scope="row">Gemini 3.5 Flash-Lite</th><td>$0.30 in / $2.50 out per 1M tokens.</td><td><output id="cost-cleanup">—</output></td><td><a href="https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite">Google rate card</a></td></tr>
-            <tr><th scope="row">Groq Qwen 3.8 27B</th><td>$0.80 in / $4.00 out per 1M tokens.</td><td><output id="cost-qwen">—</output></td><td><a href="https://console.groq.com/docs/model/qwen/qwen3.8-27b">Groq model pricing</a></td></tr>
+            <tr><th scope="row">Gemini 3.5 Flash-Lite</th><td>$0.30 in / $2.50 out per 1M tokens.</td><td><output id="cost-cleanup">—</output></td><td><a href="https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite">Google</a></td></tr>
+            <tr><th scope="row">Groq Qwen 3.8 27B</th><td>$0.80 in / $4.00 out per 1M tokens.</td><td><output id="cost-qwen">—</output></td><td><a href="https://console.groq.com/docs/model/qwen/qwen3.8-27b">Groq</a></td></tr>
           </tbody>
         </table>
       </div>
       <details class="per-call">
-        <summary>Hetzner self-hosting budget</summary>
-        <p class="section-note">Enter a current USD server quote and the server count supported by your load test. <a href="https://www.hetzner.com/dedicated-rootserver/gex45/">Hetzner GPU quote</a></p>
+        <summary>Self-hosting budget</summary>
+        <p class="section-note">Enter a current USD server quote and the server count your load test supports. <a href="https://www.hetzner.com/dedicated-rootserver/gex45/">Hetzner GPU quote</a></p>
         <div class="cost-inputs">
           <label>Servers<input id="hosting-count" type="number" min="1" step="1" value="1"></label>
           <label>USD / server / month<input id="hosting-monthly" type="number" min="0" step="any" placeholder="From the quote"></label>
@@ -322,7 +335,7 @@
         </div>
         <p id="hosting-result" class="section-note" role="status">Enter the quoted monthly rental to estimate server costs.</p>
       </details>
-      <p class="section-note">Estimates are before taxes and credits. Budget separately for telephony, Gemini text and reasoning, and any separate agent LLM or TTS. Gemini reply audio can be billable even when the demo mutes it.</p>
+      <p class="section-note">Estimates are before taxes and credits. Budget separately for telephony, LLM text and reasoning, and any agent LLM or TTS. Gemini Live reply audio can be billable even when the demo mutes it.</p>
     </section>
     <section id="deployment" class="view" role="tabpanel" aria-labelledby="tab-deployment" tabindex="0" hidden>
       <div class="section-title"><h2>Deployment</h2></div>

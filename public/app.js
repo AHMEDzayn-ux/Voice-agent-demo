@@ -339,21 +339,43 @@ function costInput(id) {
 
 const usd = new Intl.NumberFormat("en", { style: "currency", currency: "USD" });
 
+const eur = new Intl.NumberFormat("en", { style: "currency", currency: "EUR" });
+// Cost rows and the benchmark runner models they cover.
+const costRanks = {
+  "gemini-transcribe": ["google/gemini-transcribe-live-1"], chariot: ["chariot/high_accuracy", "chariot/balanced"],
+  "scribe-v3": ["elevenlabs/scribe_v3_live"], sarvam: ["sarvam/saaras:v4", "sarvam/saaras:v3-realtime"], nova: ["deepgram/nova-3"],
+  "scribe-v2": ["elevenlabs/scribe_v2_realtime"], azure: ["azure/speech-realtime"], "openai-transcribe": ["openai/gpt-transcribe"],
+  openai: ["openai/gpt-live-transcribe"], gladia: ["gladia/solaria-1"],
+};
+
+function fillCostRanks() {
+  const ranking = new Map(core.rankProviders(window.BenchmarkResults).map((entry) => [entry.id, entry]));
+  for (const [row, ids] of Object.entries(costRanks)) {
+    const ranked = ids.map((id) => ranking.get(id)).filter(Boolean);
+    if (!ranked.length) continue;
+    el(`cost-rank-${row}`).textContent = ranked
+      .map((entry) => `#${entry.rank} · ${Math.round(entry.fields * 100)}% fields`).join(", ");
+  }
+}
+
 function updateCost() {
   const usage = Object.fromEntries(Object.entries(costFields).map(([key, id]) => [key, costInput(id)]));
   const estimates = core.estimateCosts(usage);
   const format = (amount) => Number.isFinite(amount) ? usd.format(amount) : "—";
   const count = new Intl.NumberFormat("en", { maximumFractionDigits: 0 });
   el("audio-hours").textContent = estimates ? `${count.format(usage.callerMinutes / 60)} hours of caller audio per month` : "";
-  el("cost-nova").textContent = format(estimates?.nova);
+  for (const [id, key] of [["gemini-transcribe", "geminiTranscribe"], ["scribe-v3", "scribeV3"], ["sarvam", "sarvam"], ["nova", "nova"],
+    ["scribe-v2", "scribeV2"], ["azure", "azure"], ["openai-transcribe", "openaiTranscribe"], ["openai", "openai"], ["mai", "mai"],
+    ["gemini-4", "gemini4"], ["groq", "groq"]]) {
+    el(`cost-${id}`).textContent = format(estimates?.[key]);
+  }
+  el("cost-gladia").textContent = estimates ? eur.format(estimates.gladiaEur) : "—";
+  el("cost-sarvam-details").textContent = estimates ? `₹${count.format(estimates.sarvamInr)}` : "";
   el("cost-gemini").textContent = format(estimates ? estimates.geminiInput + estimates.geminiOutput : undefined);
   el("cost-gemini-details").textContent = estimates
     ? `${format(estimates.geminiInput)} caller audio + ${format(estimates.geminiOutput)} for ${count.format(estimates.replyMinutes)} reply min`
     : "";
-  el("cost-azure").textContent = format(estimates?.azure);
-  el("cost-azure-free").textContent = estimates?.azureFree === false ? "Over F0 limit" : format(estimates ? 0 : undefined);
-  el("cost-openai").textContent = format(estimates?.openai);
-  el("cost-groq").textContent = format(estimates?.groq);
+  el("cost-azure-free").textContent = estimates ? (estimates.azureFree ? "Within the free F0 tier" : "Over the free F0 limit") : "";
   el("cost-groq-details").textContent = estimates
     ? `About ${count.format(estimates.groqChunks)} chunks · ${count.format(estimates.groqBilledMinutes)} billed min`
     : "";
@@ -502,4 +524,5 @@ if (core) {
 }
 for (const id of Object.values(costFields)) el(id).addEventListener("input", updateCost);
 for (const id of ["hosting-count", "hosting-monthly", "hosting-setup"]) el(id).addEventListener("input", updateHostingCost);
+fillCostRanks();
 updateCost();

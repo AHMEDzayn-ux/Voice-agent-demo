@@ -173,7 +173,14 @@ test("price calculator uses published units and captured cleanup usage", () => {
     callerMinutes: 10000, callMinutes: 3, replyMinutesPer100: 30, cleanupsPerMinute: 6,
   };
   const result = core.estimateCosts(usage);
-  assert.equal(result.nova.toFixed(2), "77.00");
+  assert.equal(result.nova.toFixed(2), "48.00");
+  assert.equal(result.geminiTranscribe.toFixed(2), "64.00");
+  assert.equal(result.scribeV3.toFixed(2), "36.67");
+  assert.equal(result.sarvamInr.toFixed(2), "4900.00");
+  assert.equal(result.openaiTranscribe.toFixed(2), "45.00");
+  assert.equal(result.gladiaEur.toFixed(2), "71.67");
+  assert.equal(result.mai.toFixed(2), "90.00");
+  assert.equal(result.chariot, null);
   assert.equal(result.openai.toFixed(2), "170.00");
   assert.equal(result.geminiInput.toFixed(2), "50.00");
   assert.equal(result.geminiOutput.toFixed(2), "54.00");
@@ -187,16 +194,19 @@ test("price calculator uses published units and captured cleanup usage", () => {
   assert.equal(core.estimateCosts({ ...usage, callerMinutes: 300 }).azureFree, true);
   assert.equal(core.estimateCosts({ ...usage, callMinutes: 0 }), null);
   const { nodes } = initDashboard();
-  assert.equal(nodes["cost-nova"].textContent, "$77.00");
+  assert.equal(nodes["cost-nova"].textContent, "$48.00");
+  assert.equal(nodes["cost-gemini-transcribe"].textContent, "$64.00");
+  assert.equal(nodes["cost-gladia"].textContent, "€71.67");
+  assert.equal(nodes["cost-sarvam"].textContent, "$53.14");
   assert.equal(nodes["cost-gemini"].textContent, "$104.00");
   assert.equal(nodes["cost-openai"].textContent, "$170.00");
   assert.equal(nodes["cost-azure"].textContent, "$166.67");
-  assert.equal(nodes["cost-azure-free"].textContent, "Over F0 limit");
+  assert.equal(nodes["cost-azure-free"].textContent, "Over the free F0 limit");
   assert.equal(nodes["cost-cleanup"].textContent, "$25.30");
   assert.equal(nodes["cost-qwen"].textContent, "$44.59");
   nodes.minutes.value = "20000";
   nodes.minutes.callbacks.input();
-  assert.equal(nodes["cost-nova"].textContent, "$154.00");
+  assert.equal(nodes["cost-nova"].textContent, "$96.00");
   assert.equal(nodes["cost-gemini"].textContent, "$208.00");
   assert.equal(nodes["cost-cleanup"].textContent, "$50.60");
   nodes["reply-minutes-per-100"].value = "0";
@@ -251,10 +261,11 @@ test("live view shows the OpenAI placeholder without a key and can select a loca
   assert.equal(nodes.live.hidden, false);
   assert.equal(nodes["replay-console"].hidden, true);
   const visible = nodes["live-feeds"].children.filter((panel) => !panel.hidden);
-  assert.deepEqual(visible.map((panel) => panel.className.split(" ").at(-1)), ["deepgram", "gemini", "openai"]);
-  assert.equal(visible[2].children[0].children[1].textContent, "API key required");
-  assert.equal(visible[2].children[1].hidden, true);
-  assert.equal(visible[2].children[2].hidden, true);
+  // Benchmarked models come first, best overall first.
+  assert.deepEqual(visible.map((panel) => panel.className.split(" ").at(-1)), ["deepgram", "openai", "gemini"]);
+  assert.equal(visible[1].children[0].children[1].textContent, "API key required");
+  assert.equal(visible[1].children[1].hidden, true);
+  assert.equal(visible[1].children[2].hidden, true);
   assert.match(visible[0].children[2].children[1].children[0].children[0].textContent, /Pipeline timings/);
   assert.equal(nodes["live-passcode"], undefined);
   assert.equal(nodes["live-load-real"], undefined);
@@ -267,30 +278,26 @@ test("live view shows the OpenAI placeholder without a key and can select a loca
   assert.equal(recordings.children[1].children.length, byLanguage("ta").length);
   assert.equal(recordings.value, byLanguage("si")[0].id);
   assert.equal(nodes["live-reference"].value, groups[byLanguage("si")[0].id.split("/")[0]].transcript);
-  // Unticking Sinhala and Tamil leaves only the English list.
-  for (const code of ["si", "ta"]) {
-    nodes[`live-lang-${code}`].checked = false;
-    nodes[`live-lang-${code}`].callbacks.change();
-  }
+  // Choosing English leaves only the English list.
+  nodes["live-language"].value = "en";
+  nodes["live-language"].callbacks.change();
   assert.deepEqual(recordings.children.map((group) => group.label), ["English recordings"]);
   assert.equal(recordings.value, byLanguage("en")[0].id);
-  // Unticking every language leaves nothing to stream.
-  nodes["live-lang-en"].checked = false;
-  nodes["live-lang-en"].callbacks.change();
-  assert.equal(recordings.children.length, 1);
-  assert.equal(recordings.children[0].textContent, "Tick a language");
-  assert.equal(recordings.value, "");
-  assert.equal(nodes["live-stream"].disabled, true);
-  assert.equal(nodes["live-reference"].value, "");
-  nodes["live-llm"].callbacks.change({ target: { checked: true } });
-  assert.equal(nodes["live-stage"].value, "llm");
-  nodes["live-llm"].callbacks.change({ target: { checked: false } });
-  assert.equal(nodes["live-stage"].value, "raw");
+  nodes["live-language"].value = "all";
+  nodes["live-language"].callbacks.change();
+  assert.equal(recordings.children.length, 3);
+  // Digit dictation is a Transcript choice and shows its help.
+  nodes["live-stage"].value = "digits";
+  nodes["live-stage"].callbacks.change();
+  assert.equal(nodes["live-digits-help"].hidden, false);
+  nodes["live-stage"].value = "raw";
+  nodes["live-stage"].callbacks.change();
+  assert.equal(nodes["live-digits-help"].hidden, true);
   const input = nodes["live-file"];
   input.files = [{ name: "sample.mp3", size: 10 }];
   input.callbacks.change({ target: input });
   assert.equal(recordings.value, "local-file");
-  assert.equal(recordings.children[0].children[0].textContent, "sample.mp3");
+  assert.equal(recordings.children.at(-1).children[0].textContent, "sample.mp3");
   assert.match(nodes["live-status"].textContent, /ready/);
   nodes["tab-benchmark"].callbacks.click();
   assert.equal(nodes["replay-console"].hidden, true);
@@ -379,11 +386,11 @@ test("an OpenAI credit error keeps the OpenAI row visible while other providers 
   nodes["live-recording"].callbacks.change();
   await nodes["live-stream"].callbacks.click();
   const visible = nodes["live-feeds"].children.filter((panel) => !panel.hidden);
-  assert.deepEqual(visible.map((panel) => panel.className.split(" ").at(-1)), ["deepgram", "gemini", "openai"]);
-  assert.equal(visible[1].children[0].children[1].textContent, "Gemini unavailable");
-  assert.equal(visible[1].children[1].hidden, true);
-  assert.equal(visible[2].children[0].children[1].textContent, "API credits exhausted");
+  assert.deepEqual(visible.map((panel) => panel.className.split(" ").at(-1)), ["deepgram", "openai", "gemini"]);
+  assert.equal(visible[2].children[0].children[1].textContent, "Gemini unavailable");
   assert.equal(visible[2].children[1].hidden, true);
+  assert.equal(visible[1].children[0].children[1].textContent, "API credits exhausted");
+  assert.equal(visible[1].children[1].hidden, true);
   assert.equal(nodes["live-provider-notices"].hidden, true);
 
   player.onended();
@@ -688,9 +695,9 @@ test("recording automatically streams to configured providers and shares identic
   assert.deepEqual(requested, []);
   await new Promise(setImmediate);
   const readyRows = nodes["live-feeds"].children.filter((panel) => !panel.hidden);
-  assert.deepEqual(readyRows.map((panel) => panel.className.split(" ").at(-1)), ["deepgram", "gemini", "gemini-4-live", "azure", "openai", "groq"]);
+  assert.deepEqual(readyRows.map((panel) => panel.className.split(" ").at(-1)), ["deepgram", "azure", "openai", "gemini-4-live", "gemini", "groq"]);
   assert.match(readyRows.at(-1).children[0].children[0].children[0].textContent, /4 s chunks/);
-  nodes["live-llm"].checked = true;
+  nodes["live-stage"].value = "llm";
   nodes["live-review"].open = true;
   nodes["live-review"].callbacks.toggle();
   nodes["live-recording"].value = "code_switch/test";
@@ -750,7 +757,7 @@ test("recording automatically streams to configured providers and shares identic
   const emitDeepgram = (transcript, isFinal, start = 1) => deepgramSocket.emit({
     type: "Results", start, is_final: isFinal, speech_final: isFinal, channel: { alternatives: [{ transcript }] },
   });
-  const liveText = nodes["live-feeds"].children[0].children[1].children[0];
+  const liveText = nodes["live-feeds"].children.find((panel) => panel.className.endsWith(" deepgram")).children[1].children[0];
   nodes["live-stage"].value = "llm";
   nodes["live-stage"].callbacks.change();
   const interimNumber = final.replace("2048", "2058");
@@ -848,10 +855,10 @@ test("recording automatically streams to configured providers and shares identic
   nodes["live-stage"].value = "llm";
   nodes["live-stage"].callbacks.change();
   assert.notEqual(deepgramAccuracy.textContent, "WER 0.0% · CER 0.0%");
-  for (const panel of [readyRows[0], readyRows[3]]) {
+  for (const panel of [readyRows[0], readyRows[1]]) {
     assert.equal(panel.children[1].children[0].children[0].textContent, "Full-call transcription returned by the model.");
   }
-  for (const panel of [readyRows[1], readyRows[2], readyRows[4], readyRows[5]]) {
+  for (const panel of [readyRows[2], readyRows[3], readyRows[4], readyRows[5]]) {
     assert.equal(panel.children[1].children[0].children[0].textContent, `${final}.`);
   }
 });
@@ -1421,7 +1428,8 @@ test("benchmarks tab shows published results by language and audio version", () 
   nodes["bench-variation"].value = "original";
   nodes["bench-variation"].callbacks.change();
   const rows = nodes["bench-rows"].children;
-  assert.deepEqual(rows.map((tr) => tr.children[0].textContent), ["Sarvam Saaras v4", "Deepgram Nova-3"]);
+  assert.deepEqual(rows.map((tr) => tr.children[0].textContent), ["1Sarvam Saaras v4", "2Deepgram Nova-3"]);
+  assert.deepEqual(nodes["bench-ranking-rows"].children.map((tr) => tr.children[0].textContent), ["1Sarvam Saaras v4", "2Deepgram Nova-3"]);
   assert.equal(rows[0].children[5].textContent, "75.0%");
   assert.equal(rows[0].children[5].className, "best");
   assert.match(rows[0].children[9].textContent, /1 network-delayed/);

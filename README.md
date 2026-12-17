@@ -1,4 +1,4 @@
-# Voice agent demo
+# languagebenchmark
 
 The website provides a live transcription dashboard and a banking agent demo. The live test streams bundled Sinhala, Tamil and English recordings, a local file or the microphone to several speech-to-text models at once. The Benchmarks tab shows the published benchmark runner results.
 
@@ -29,7 +29,7 @@ Use the existing Vercel setup for server routes. Keep any provider credentials i
 - The dashboard lives in public/index.html. Its live panel supports the microphone and local file selection.
 - The separate banking demo lives in public/bank-agent.html. Its generated callers and live microphone are application features.
 - The server routes live in api/. Text normalization and numeric parsing live in lib/.
-- public/recorded-scenarios.js is the recording catalog. It is generated: run `node bench/src/cli.js site` after you add or change recordings in bench/data. The live test filters it by the Sinhala, Tamil and English checkboxes.
+- public/recorded-scenarios.js is the recording catalog. It is generated: run `node bench/src/cli.js site` after you add or change recordings in bench/data. The live test filters it with the Language menu.
 - The headless benchmark runner lives in bench/. See bench/README.md.
 - The Benchmarks tab's Rerun button calls api/bench-run.js, api/bench-status.js and api/bench-results.js. They forward to the cloud benchmark server set in BENCH_WORKER_URL, with BENCH_WORKER_TOKEN, and need the BENCH_RUN_PASSCODE passcode to start a run. See "Rerun from the website" in bench/README.md. On `node scripts/dev-server.cjs` without BENCH_WORKER_URL, the button runs the benchmark on this machine.
 
