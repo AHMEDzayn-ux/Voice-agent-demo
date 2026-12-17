@@ -73,7 +73,7 @@ async function benchRoute(name, request, response) {
   // A JSON body cannot be sent cross-site without a CORS preflight, which this server never approves.
   if (!/^application\/json\b/.test(request.headers["content-type"] || "")) return send(415, { error: "Send JSON." });
   const body = JSON.parse((await readBody(request)).toString("utf8") || "{}");
-  if (!["ta", "si"].includes(body.language) || !fs.existsSync(path.join(bench, "config", `${body.language}.json`))) {
+  if (!["ta", "si", "en"].includes(body.language) || !fs.existsSync(path.join(bench, "config", `${body.language}.json`))) {
     return send(400, { error: `There is no benchmark config for ${body.language === "si" ? "Sinhala" : "that language"} yet.` });
   }
   if (!["quick", "full"].includes(body.mode)) return send(400, { error: "Choose a quick check or a full run." });

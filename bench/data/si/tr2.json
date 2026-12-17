@@ -1,0 +1,26 @@
+{
+  "intents": [
+    "fund_transfer"
+  ],
+  "slots": {
+    "source_account": "current",
+    "beneficiary_name": "Suresh Kumar",
+    "amount": 475000,
+    "transfer_date": "tomorrow",
+    "transfer_time": "10:30",
+    "notification_phone": "0772245678"
+  },
+  "critical": [
+    "amount",
+    "transfer_time",
+    "notification_phone"
+  ],
+  "must_not": {
+    "amount": 350000
+  },
+  "accept": {
+    "beneficiary_name": [
+      "Suresh Kumara"
+    ]
+  }
+}

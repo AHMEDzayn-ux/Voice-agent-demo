@@ -1,0 +1,348 @@
+{
+  "tr1": {
+    "silence": false,
+    "duration_s": 35.648,
+    "tail_s": 3,
+    "speech_start_s": 1.4,
+    "speech_end_s": 34.62,
+    "segments": [
+      {
+        "start": 1.4,
+        "end": 2
+      },
+      {
+        "start": 2.56,
+        "end": 10.1
+      },
+      {
+        "start": 10.62,
+        "end": 12.26
+      },
+      {
+        "start": 12.9,
+        "end": 15.02
+      },
+      {
+        "start": 15.36,
+        "end": 16.26
+      },
+      {
+        "start": 16.9,
+        "end": 18.16
+      },
+      {
+        "start": 18.94,
+        "end": 20.76
+      },
+      {
+        "start": 21.18,
+        "end": 23.14
+      },
+      {
+        "start": 24.16,
+        "end": 27.34
+      },
+      {
+        "start": 28.2,
+        "end": 33.7
+      },
+      {
+        "start": 34.02,
+        "end": 34.62
+      }
+    ],
+    "pauses": [
+      {
+        "start": 2,
+        "end": 2.56,
+        "seconds": 0.56
+      },
+      {
+        "start": 10.1,
+        "end": 10.62,
+        "seconds": 0.52
+      },
+      {
+        "start": 12.26,
+        "end": 12.9,
+        "seconds": 0.64
+      },
+      {
+        "start": 16.26,
+        "end": 16.9,
+        "seconds": 0.64
+      },
+      {
+        "start": 18.16,
+        "end": 18.94,
+        "seconds": 0.78
+      },
+      {
+        "start": 23.14,
+        "end": 24.16,
+        "seconds": 1.02
+      },
+      {
+        "start": 27.34,
+        "end": 28.2,
+        "seconds": 0.86
+      }
+    ],
+    "detector": {
+      "threshold_db": -33.03,
+      "noise_floor_db": -48.03,
+      "peak_db": -12.774
+    },
+    "noise_gain": 2.7228,
+    "codec_delay_ms": {
+      "telephony": 6.9,
+      "telephony_noise": 6.9
+    }
+  },
+  "tr2": {
+    "silence": false,
+    "duration_s": 37.269,
+    "tail_s": 3,
+    "speech_start_s": 1.2,
+    "speech_end_s": 35.3,
+    "segments": [
+      {
+        "start": 1.2,
+        "end": 6.76
+      },
+      {
+        "start": 7.06,
+        "end": 9.48
+      },
+      {
+        "start": 10.2,
+        "end": 11.46
+      },
+      {
+        "start": 12.02,
+        "end": 13.86
+      },
+      {
+        "start": 14.28,
+        "end": 18.3
+      },
+      {
+        "start": 18.84,
+        "end": 20.3
+      },
+      {
+        "start": 20.98,
+        "end": 25.26
+      },
+      {
+        "start": 25.76,
+        "end": 28.02
+      },
+      {
+        "start": 28.62,
+        "end": 30.72
+      },
+      {
+        "start": 31.58,
+        "end": 32.64
+      },
+      {
+        "start": 33.34,
+        "end": 35.3
+      }
+    ],
+    "pauses": [
+      {
+        "start": 9.48,
+        "end": 10.2,
+        "seconds": 0.72
+      },
+      {
+        "start": 11.46,
+        "end": 12.02,
+        "seconds": 0.56
+      },
+      {
+        "start": 18.3,
+        "end": 18.84,
+        "seconds": 0.54
+      },
+      {
+        "start": 20.3,
+        "end": 20.98,
+        "seconds": 0.68
+      },
+      {
+        "start": 25.26,
+        "end": 25.76,
+        "seconds": 0.5
+      },
+      {
+        "start": 28.02,
+        "end": 28.62,
+        "seconds": 0.6
+      },
+      {
+        "start": 30.72,
+        "end": 31.58,
+        "seconds": 0.86
+      },
+      {
+        "start": 32.64,
+        "end": 33.34,
+        "seconds": 0.7
+      }
+    ],
+    "detector": {
+      "threshold_db": -34.356,
+      "noise_floor_db": -49.356,
+      "peak_db": -12.482
+    },
+    "noise_gain": 2.8386,
+    "codec_delay_ms": {
+      "telephony": 6.9,
+      "telephony_noise": 6.9
+    }
+  },
+  "tr3": {
+    "silence": false,
+    "duration_s": 30.507,
+    "tail_s": 3,
+    "speech_start_s": 1.34,
+    "speech_end_s": 29.54,
+    "segments": [
+      {
+        "start": 1.34,
+        "end": 8.24
+      },
+      {
+        "start": 9.04,
+        "end": 11.84
+      },
+      {
+        "start": 12.44,
+        "end": 16.28
+      },
+      {
+        "start": 16.94,
+        "end": 19.1
+      },
+      {
+        "start": 20.08,
+        "end": 21.5
+      },
+      {
+        "start": 21.88,
+        "end": 29.54
+      }
+    ],
+    "pauses": [
+      {
+        "start": 8.24,
+        "end": 9.04,
+        "seconds": 0.8
+      },
+      {
+        "start": 11.84,
+        "end": 12.44,
+        "seconds": 0.6
+      },
+      {
+        "start": 16.28,
+        "end": 16.94,
+        "seconds": 0.66
+      },
+      {
+        "start": 19.1,
+        "end": 20.08,
+        "seconds": 0.98
+      }
+    ],
+    "detector": {
+      "threshold_db": -32.861,
+      "noise_floor_db": -47.861,
+      "peak_db": -12.835
+    },
+    "noise_gain": 2.6408,
+    "codec_delay_ms": {
+      "telephony": 6.6,
+      "telephony_noise": 6.6
+    }
+  },
+  "tr4": {
+    "silence": false,
+    "duration_s": 16.981,
+    "tail_s": 3,
+    "speech_start_s": 1.3,
+    "speech_end_s": 16.1,
+    "segments": [
+      {
+        "start": 1.3,
+        "end": 10.54
+      },
+      {
+        "start": 11.84,
+        "end": 14.6
+      },
+      {
+        "start": 15.3,
+        "end": 15.5
+      },
+      {
+        "start": 15.92,
+        "end": 16.1
+      }
+    ],
+    "pauses": [
+      {
+        "start": 10.54,
+        "end": 11.84,
+        "seconds": 1.3
+      },
+      {
+        "start": 14.6,
+        "end": 15.3,
+        "seconds": 0.7
+      }
+    ],
+    "detector": {
+      "threshold_db": -34.255,
+      "noise_floor_db": -49.255,
+      "peak_db": -12.573
+    },
+    "noise_gain": 2.8545,
+    "codec_delay_ms": {
+      "telephony": 6.6,
+      "telephony_noise": 6.6
+    }
+  },
+  "tr5": {
+    "silence": true,
+    "duration_s": 15.552,
+    "tail_s": 3,
+    "speech_start_s": null,
+    "speech_end_s": null,
+    "segments": [],
+    "pauses": [],
+    "detector": {
+      "threshold_db": -38.856,
+      "noise_floor_db": -53.856,
+      "peak_db": -31.986
+    },
+    "detector_heard": [
+      {
+        "start": 8.88,
+        "end": 9.02
+      },
+      {
+        "start": 13.8,
+        "end": 13.94
+      }
+    ],
+    "noise_gain": 2.7642,
+    "codec_delay_ms": {
+      "telephony": 0,
+      "telephony_noise": 0
+    }
+  }
+}

@@ -29,7 +29,7 @@ Each language has a folder `data/<lang>/`:
 |---|---|
 | `source/` | The original recordings (`tr1.mp4` ... `tr5.mp4`). |
 | `trN.txt` | The reference transcript, used for CER. Braces list accepted spellings of the same speech, such as `{savings\|சேவிங்ஸ்}` or `{பூஜ்ஜியம் ஏழு\|07}`. CER uses the spelling closest to each transcript, so English words in either script and numbers in words or digits all count as correct. The extraction check reads the first spelling. |
-| `trN.json` | The intent and slot labels. Used for Checkpoint 2. |
+| `trN.json` | The intent and slot labels. Used for Checkpoint 2. `must_not` lists values that must not be extracted, such as the number before a correction. `accept` lists other values that are equally correct, such as `"beneficiary_name": ["Suresh Kumara"]` for a name that Sinhala spells two ways. |
 | `audio/<variation>/trN.wav` | The prepared audio: `original` (16 kHz), `telephony` and `telephony_noise` (8 kHz). |
 | `timing.json` | Speech start, speech end, pauses, noise gain and codec delay for each clip. |
 
@@ -40,9 +40,11 @@ node src/cli.js prepare --lang ta
 ```
 
 The telephony chain is: 300-3400 Hz band limit, AMR-NB 12.2 kbit/s, then G.711 mu-law at 8 kHz.
-The noise is `data/noise/office.wav` (see `data/noise/NOTICE.md`) at 10 dB SNR.
+The noise is `data/noise/office.wav` (see `data/noise/NOTICE.md`) at 15 dB SNR.
 
-To add Sinhala, put the recordings in `data/si/source/`, add `trN.txt` and `trN.json`, copy `config/ta.json` to `config/si.json` and change the language codes and providers.
+There are configs for Tamil (`ta`), Sinhala (`si`) and English (`en`). To add a language, put the recordings in `data/<lang>/source/`, add `trN.txt` and `trN.json`, copy `config/ta.json` to `config/<lang>.json` and change the language codes and providers.
+
+Some providers do not support Sinhala: Sarvam and Chariot are disabled in `config/si.json`. OpenAI does not accept `si` as a language hint, so it runs on Sinhala with the prompt only.
 
 ## Run a benchmark
 

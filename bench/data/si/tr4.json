@@ -1,0 +1,15 @@
+{
+  "intents": [
+    "branch_inquiry",
+    "out_of_scope"
+  ],
+  "slots": {
+    "branch_location": "Kandy",
+    "day": "Saturday",
+    "confirmation": true
+  },
+  "critical": [
+    "branch_location",
+    "day"
+  ]
+}

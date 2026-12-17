@@ -1,0 +1,8 @@
+{
+  "intents": [
+    "none"
+  ],
+  "slots": {},
+  "critical": [],
+  "silence": true
+}

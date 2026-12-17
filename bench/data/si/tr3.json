@@ -1,0 +1,16 @@
+{
+  "intents": [
+    "register_complaint"
+  ],
+  "slots": {
+    "channel": "ATM",
+    "disputed_amount": 25000,
+    "reference_number": "TXN945",
+    "nic": "199812304567"
+  },
+  "critical": [
+    "disputed_amount",
+    "reference_number",
+    "nic"
+  ]
+}

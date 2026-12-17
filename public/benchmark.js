@@ -6,7 +6,7 @@
   const get = (id) => document.getElementById(id);
   if (!get("bench-rows")) return;
   const results = globalThis.BenchmarkResults || {};
-  const languageNames = { ta: "Tamil", si: "Sinhala" };
+  const languageNames = { ta: "Tamil", si: "Sinhala", en: "English" };
   let language = "ta";
 
   const make = (tag, text, className) => {

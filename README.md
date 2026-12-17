@@ -1,6 +1,6 @@
 # Voice agent demo
 
-The website provides a live transcription dashboard and a banking agent demo. The live test streams bundled Sinhala and Tamil recordings, a local file or the microphone to several speech-to-text models at once. No benchmark results are stored on the site yet.
+The website provides a live transcription dashboard and a banking agent demo. The live test streams bundled Sinhala, Tamil and English recordings, a local file or the microphone to several speech-to-text models at once. The Benchmarks tab shows the published benchmark runner results.
 
 ## Run locally
 
@@ -29,7 +29,7 @@ Use the existing Vercel setup for server routes. Keep any provider credentials i
 - The dashboard lives in public/index.html. Its live panel supports the microphone and local file selection.
 - The separate banking demo lives in public/bank-agent.html. Its generated callers and live microphone are application features.
 - The server routes live in api/. Text normalization and numeric parsing live in lib/.
-- public/recorded-scenarios.js is the recording catalog. It is generated: run `node bench/src/cli.js site` after you add or change recordings in bench/data. The live test filters it by the Sinhala and Tamil checkboxes.
+- public/recorded-scenarios.js is the recording catalog. It is generated: run `node bench/src/cli.js site` after you add or change recordings in bench/data. The live test filters it by the Sinhala, Tamil and English checkboxes.
 - The headless benchmark runner lives in bench/. See bench/README.md.
 
 ## Live test models

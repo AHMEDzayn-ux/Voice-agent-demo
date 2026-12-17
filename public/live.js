@@ -32,8 +32,8 @@
   const maxIntentPreviews = 3;
   const { labels: intentLabels, normalizeSlot } = window.IntentLabels;
   const { languages = {}, groups = {}, recordings = [] } = window.RecordedScenarios || {};
-  const languageNames = { si: "Sinhala", ta: "Tamil", ...languages };
-  const languageBoxes = [get("live-lang-si"), get("live-lang-ta")];
+  const languageNames = { si: "Sinhala", ta: "Tamil", en: "English", ...languages };
+  const languageBoxes = [get("live-lang-si"), get("live-lang-ta"), get("live-lang-en")];
   const recordingLanguage = (recording) => recording.language || "si";
   const checkedLanguages = () => languageBoxes.filter((box) => box.checked).map((box) => box.value);
   const fieldLabels = {
@@ -562,7 +562,7 @@
   function render(run, provider) {
     const ui = states[provider];
     const observed = core.observe(run.events[provider], Infinity);
-    observed.firstScript = run.language === "ta" ? observed.firstTamil : observed.firstSinhala;
+    observed.firstScript = run.language === "ta" ? observed.firstTamil : run.language === "en" ? observed.first : observed.firstSinhala;
     scriptTerms[provider].textContent = `First ${languageNames[run.language] || "Sinhala"}`;
     ui.transcript.lang = run.language || "si";
     for (const [key, field] of Object.entries(ui.fields)) {
@@ -729,7 +729,7 @@
   }
 
   function setBusy(busy) {
-    for (const id of ["live-mic", "live-recording", "live-file", "live-llm", "live-digits", "live-lang-si", "live-lang-ta"]) get(id).disabled = busy;
+    for (const id of ["live-mic", "live-recording", "live-file", "live-llm", "live-digits", "live-lang-si", "live-lang-ta", "live-lang-en"]) get(id).disabled = busy;
     get("live-stream").disabled = busy || !recordingSelect.value;
     get("live-stop").disabled = !busy;
   }

@@ -1,0 +1,136 @@
+{
+  "language": "si",
+  "name": "Sinhala",
+  "mixName": "Singlish",
+  "script": "Sinhala",
+  "data": "data/si",
+  "clips": [
+    "tr1",
+    "tr2",
+    "tr3",
+    "tr4",
+    "tr5"
+  ],
+  "clipTitles": {
+    "tr1": "Balance and card limit",
+    "tr2": "Fund transfer",
+    "tr3": "ATM dispute",
+    "tr4": "Branch hours and out-of-scope",
+    "tr5": "Silence"
+  },
+  "variations": [
+    "original",
+    "telephony",
+    "telephony_noise"
+  ],
+  "stream": {
+    "chunkMs": 50,
+    "tailSeconds": 3,
+    "endpointingMs": 400,
+    "connectTimeoutMs": 15000,
+    "drainTimeoutMs": 8000
+  },
+  "repeats": 5,
+  "warmup": 1,
+  "audio": {
+    "noise": "data/noise/office.wav",
+    "snrDb": 15,
+    "telephony": {
+      "highpassHz": 300,
+      "lowpassHz": 3400,
+      "amrBitrate": "12.2k",
+      "g711": "pcm_mulaw"
+    }
+  },
+  "codemixPrompt": "Sri Lankan Sinhala speech with English banking words. Write English words in Latin script and Sinhala words in Sinhala script.",
+  "providers": [
+    { "id": "elevenlabs/scribe_v3_live", "label": "ElevenLabs Scribe v3 Live", "adapter": "elevenlabs", "model": "scribe_v3_live", "options": {"languageCode": "si", "multilang": true} },
+    { "id": "elevenlabs/scribe_v2_realtime", "label": "ElevenLabs Scribe v2 Realtime", "adapter": "elevenlabs", "model": "scribe_v2_realtime", "options": {"languageCode": "si"} },
+    { "id": "google/gemini-transcribe-live-1", "label": "Gemini Transcribe Live", "adapter": "gemini", "model": "gemini-transcribe-live-1", "options": {"languageCodes": ["si-LK"], "fallbackLanguageCodes": ["si-LK"]} },
+    { "id": "google/chirp_2", "label": "Google Chirp 2", "adapter": "chirp", "model": "chirp_2", "enabled": false, "options": {"languageCodes": ["si-LK"]}, "note": "Waiting for the Speech-to-Text API to be enabled on the Google Cloud project." },
+    { "id": "azure/mai-transcribe-2-streaming", "label": "Azure MAI-Transcribe-2", "adapter": "azure-mai", "model": "mai-transcribe-2-streaming", "options": {"language": "si"} },
+    { "id": "azure/speech-realtime", "label": "Azure Speech", "adapter": "azure-speech", "model": "speech-realtime", "options": {"locale": "si-LK"}, "note": "Azure LLM Speech has no streaming mode; standard real-time STT is the Azure control." },
+    { "id": "deepgram/nova-3", "label": "Deepgram Nova-3", "adapter": "deepgram", "model": "nova-3", "options": {"language": "si"} },
+    { "id": "openai/gpt-live-transcribe", "label": "GPT Live Transcribe", "adapter": "openai", "model": "gpt-live-transcribe", "options": {}, "note": "OpenAI does not accept si as a language hint: runs with the Sinhala prompt only." },
+    { "id": "openai/gpt-transcribe", "label": "GPT Transcribe", "adapter": "openai", "model": "gpt-transcribe", "options": {}, "note": "OpenAI does not accept si as a language hint: runs with the Sinhala prompt only. Replaces gpt-4o-transcribe, which is deprecated and not supported for realtime transcription." },
+    { "id": "gladia/solaria-1", "label": "Gladia Solaria-1", "adapter": "gladia", "model": "solaria-1", "options": {"languages": ["si"], "codeSwitching": true} },
+    { "id": "sarvam/saaras:v4", "label": "Sarvam Saaras v4", "adapter": "sarvam", "model": "saaras:v4", "options": {"languageCode": "si-LK", "mode": "codemix"}, "enabled": false, "note": "Sarvam does not support Sinhala." },
+    { "id": "sarvam/saaras:v3-realtime", "label": "Sarvam Saaras v3", "adapter": "sarvam", "model": "saaras:v3-realtime", "options": {"languageCode": "si-LK", "mode": "codemix"}, "enabled": false, "note": "Sarvam does not support Sinhala." },
+    { "id": "chariot/high_accuracy", "label": "Chariot (high accuracy)", "adapter": "chariot", "model": "chariot-1-asr-realtime", "options": {"language": "si", "mode": "high_accuracy", "style": "codemix"}, "enabled": false, "note": "Chariot does not support Sinhala." },
+    { "id": "chariot/balanced", "label": "Chariot (balanced)", "adapter": "chariot", "model": "chariot-1-asr-realtime", "options": {"language": "si", "mode": "balanced", "style": "codemix"}, "enabled": false, "note": "Chariot does not support Sinhala." }
+  ],
+  "extraction": {
+    "intents": {
+      "check_balance": "Check an account balance",
+      "check_card_limit": "Check the remaining credit card limit",
+      "fund_transfer": "Transfer money to another account",
+      "register_complaint": "Register a complaint",
+      "check_transaction_status": "Ask about the status of a transaction",
+      "branch_inquiry": "Ask about a branch, its opening days or its hours",
+      "out_of_scope": "Ask for something a bank cannot do, such as booking travel",
+      "none": "No speech or no request"
+    },
+    "slots": {
+      "account_type": {
+        "type": "string",
+        "description": "Account type the caller asks about, in lowercase English, such as savings or current"
+      },
+      "account_number": {
+        "type": "digits",
+        "description": "Final account number as digits, keeping leading zeros and applying the caller's correction"
+      },
+      "nic": {
+        "type": "id",
+        "description": "Final Sri Lankan NIC number as the caller says it (old format: 9 digits, with V or X only if said; new format: 12 digits)"
+      },
+      "source_account": {
+        "type": "string",
+        "description": "Account the money is sent from, in lowercase English, such as savings or current"
+      },
+      "beneficiary_name": {
+        "type": "text",
+        "description": "Name of the person receiving the money, in English transliteration"
+      },
+      "amount": {
+        "type": "number",
+        "description": "Final transfer amount in LKR as a number, applying the caller's correction"
+      },
+      "transfer_date": {
+        "type": "string",
+        "description": "When the transfer must arrive, as a relative day in lowercase English such as today or tomorrow"
+      },
+      "transfer_time": {
+        "type": "time",
+        "description": "Time the transfer must arrive by, in 24-hour HH:MM"
+      },
+      "notification_phone": {
+        "type": "digits",
+        "description": "Phone number for the SMS, as digits, keeping the leading zero"
+      },
+      "channel": {
+        "type": "string",
+        "description": "Channel where the problem happened, such as ATM"
+      },
+      "disputed_amount": {
+        "type": "number",
+        "description": "Disputed amount in LKR as a number"
+      },
+      "reference_number": {
+        "type": "id",
+        "description": "Final transaction reference, letters and digits with no spaces, such as ABC123"
+      },
+      "branch_location": {
+        "type": "text",
+        "description": "City of the branch, in English"
+      },
+      "day": {
+        "type": "text",
+        "description": "Day of the week asked about, in English"
+      },
+      "confirmation": {
+        "type": "boolean",
+        "description": "True if the caller ends with a short yes or okay confirmation"
+      }
+    }
+  }
+}

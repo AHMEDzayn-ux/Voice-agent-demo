@@ -213,7 +213,7 @@ test("price calculator uses published units and captured cleanup usage", () => {
 test("benchmark catalog holds only exported recordings and publishes no old results", () => {
   const { nodes, browser } = initDashboard("#benchmark");
   const { recordings, groups } = browser.RecordedScenarios;
-  assert.ok(recordings.every((recording) => /^assets\/recordings\/(si|ta)\/\w+\/tr\d+\.flac$/.test(recording.audio)));
+  assert.ok(recordings.every((recording) => /^assets\/recordings\/(si|ta|en)\/\w+\/tr\d+\.flac$/.test(recording.audio)));
   assert.ok(recordings.every((recording) => groups[recording.id.split("/")[0]]?.language === recording.language));
   if (!Object.keys(browser.BenchmarkResults).length) assert.match(nodes["intent-empty"].textContent, /No Tamil benchmark results are loaded yet/);
   assert.equal(nodes["intent-archive"], undefined);
@@ -260,16 +260,23 @@ test("live view shows the OpenAI placeholder without a key and can select a loca
   assert.equal(nodes["live-groq"], undefined);
   const recordings = nodes["live-recording"];
   const { recordings: catalog, groups } = browser.RecordedScenarios;
-  const tamil = catalog.filter((recording) => recording.language === "ta");
-  assert.deepEqual(recordings.children.map((group) => group.label), ["Tamil recordings"]);
-  assert.equal(recordings.children[0].children.length, tamil.length);
-  assert.equal(recordings.value, tamil[0].id);
-  assert.equal(nodes["live-reference"].value, groups[tamil[0].id.split("/")[0]].transcript);
-  // Unticking Tamil leaves only the (still empty) Sinhala list.
-  nodes["live-lang-ta"].checked = false;
-  nodes["live-lang-ta"].callbacks.change();
+  const byLanguage = (code) => catalog.filter((recording) => recording.language === code);
+  assert.deepEqual(recordings.children.map((group) => group.label), ["Sinhala recordings", "Tamil recordings", "English recordings"]);
+  assert.equal(recordings.children[1].children.length, byLanguage("ta").length);
+  assert.equal(recordings.value, byLanguage("si")[0].id);
+  assert.equal(nodes["live-reference"].value, groups[byLanguage("si")[0].id.split("/")[0]].transcript);
+  // Unticking Sinhala and Tamil leaves only the English list.
+  for (const code of ["si", "ta"]) {
+    nodes[`live-lang-${code}`].checked = false;
+    nodes[`live-lang-${code}`].callbacks.change();
+  }
+  assert.deepEqual(recordings.children.map((group) => group.label), ["English recordings"]);
+  assert.equal(recordings.value, byLanguage("en")[0].id);
+  // Unticking every language leaves nothing to stream.
+  nodes["live-lang-en"].checked = false;
+  nodes["live-lang-en"].callbacks.change();
   assert.equal(recordings.children.length, 1);
-  assert.equal(recordings.children[0].textContent, "No Sinhala recordings yet");
+  assert.equal(recordings.children[0].textContent, "Tick a language");
   assert.equal(recordings.value, "");
   assert.equal(nodes["live-stream"].disabled, true);
   assert.equal(nodes["live-reference"].value, "");

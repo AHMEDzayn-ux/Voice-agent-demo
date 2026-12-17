@@ -4,9 +4,61 @@
 (() => {
   const fixtures = {
     "languages": {
+      "en": "English",
+      "si": "Sinhala",
       "ta": "Tamil"
     },
     "groups": {
+      "en-tr1": {
+        "language": "en",
+        "title": "Balance and card limit",
+        "transcript": "Hello, um... I need to check my savings account balance, and also how much limit is left on my credit card. My account number is... {zero zero, seventy-seven, seven, twenty-nine|0077729}. Ah no no, sorry, the last digit isn't {nine|9}, it's {eight|8}—{zero zero, seventy-seven, seven, forty-eight|0077748}. My old NIC number is {ninety-eight, one, twenty-three, forty-five, six, seven, V|981234567V}."
+      },
+      "en-tr2": {
+        "language": "en",
+        "title": "Fund transfer",
+        "transcript": "Hi, I urgently need to make a fund transfer. From my current account to Suresh Kumar's account, send {three lakh fifty thousand|350,000} rupees... ah wait a second, not {three lakh fifty thousand|350,000}, change it and send {four lakhs seventy-five thousand|475,000} rupees. It must reach by tomorrow morning {ten thirty|10:30}, and SMS the reference number to my mobile number {zero, seventy-seven, twenty-two, forty-five, six, seventy-eight|0772245678}."
+      },
+      "en-tr3": {
+        "language": "en",
+        "title": "ATM dispute",
+        "transcript": "Last night when withdrawing money at the ATM, cash didn't come out, but {twenty-five thousand|25,000} rupees got deducted from my account—I need to register a complaint about that. Transaction reference number {T X N, zero, zero, nine forty-five|TXN00945}... I'll repeat that, {T X N, zero, zero, nine forty-five|TXN00945}. My new NIC number is {nineteen, ninety-eight, one, twenty-three, zero, forty-five, sixty-seven|199812304567}."
+      },
+      "en-tr4": {
+        "language": "en",
+        "title": "Branch hours and out-of-scope",
+        "transcript": "Is your Jaffna main branch open on Saturday? Also... what I was {going to|gonna} say is... can you book a flight ticket for me to go to Colombo tomorrow? ...{Okay|OK} never mind, just tell me the branch timing, {okay|OK} yes."
+      },
+      "en-tr5": {
+        "language": "en",
+        "title": "Silence",
+        "transcript": ""
+      },
+      "si-tr1": {
+        "language": "si",
+        "title": "Balance and card limit",
+        "transcript": "ආයුබෝවන්, ම්ම්... මට මගේ {savings|සේවිංස්|සේවින්ග්ස්} {account|ඇකවුන්ට්|එකවුන්ට්|අකවුන්ට්} {balance|බැලන්ස්} එකයි, ඒ වගේම මගේ {credit|ක්‍රෙඩිට්} {card|කාඩ්} එකේ තව කොච්චර {limit|ලිමිට්} එකක් තියෙනවද කියලා දැනගන්න ඕනේ. මගේ {account|ඇකවුන්ට්|එකවුන්ට්|අකවුන්ට්} {number|නම්බර්} එක... {බිංදුව බිංදුව හතයි හැත්තෑ හත විසි හතර නවය|00777249}. ආහ් නෑ නෑ, සමාවෙන්න, අන්තිම ඉලක්කම {නවය|9} නෙවෙයි, {අට|8}—{බිංදුව බිංදුව හතයි හැත්තෑ හත හතළිස් අට|0077748}. මගේ පරණ {NIC|එන්අයිසී} {number|නම්බර්} එක {අනූ අට දොළහ තිස් හතර පනස් හය හත V|981234567V}."
+      },
+      "si-tr2": {
+        "language": "si",
+        "title": "Fund transfer",
+        "transcript": "මට හදිසියේම {fund|ෆන්ඩ්} {transfer|ට්‍රාන්ස්ෆර්} එකක් කරගන්න ඕනේ. මගේ {current|කරන්ට්} {account|ඇකවුන්ට්|එකවුන්ට්|අකවුන්ට්} එකෙන් {සුරේෂ් කුමාරගේ|Suresh Kumar ගේ|සුරේෂ් කුමාර්ගේ} {account|ඇකවුන්ට්|එකවුන්ට්|අකවුන්ට්} එකට රුපියල් {තුන් ලක්ෂ පනස් දාහක්|350000ක්|350000} යවන්න ඕනේ... ආහ් පොඩ්ඩක් ඉන්න, {තුන් ලක්ෂ පනස් දාහක්|350000ක්|350000} නෙවෙයි, {four lakhs seventy-five thousand rupees|ෆෝ ලැක්ස් සෙවන්ටි ෆයිව් තවුසන්ඩ් රුපීස්|475000 rupees|රුපියල් 475000|475000 රුපියල්} විදිහට වෙනස් කරලා යවන්න. ඒක හෙට උදේ {ten thirty|10:30|ටෙන් තර්ටි} වෙද්දී යන්න ඕනේ, {reference|රෙෆරන්ස්|රිෆරන්ස්} {number|නම්බර්} එක මගේ {mobile|මොබයිල්} {number|නම්බර්} එක {බිංදුව හතයි හත විසි දෙක හතළිස් පහ හැට හත අට|0772245678}-ට {SMS|එස්එම්එස්} එකක් කරන්න."
+      },
+      "si-tr3": {
+        "language": "si",
+        "title": "ATM dispute",
+        "transcript": "ඊයේ රෑ {ATM|ඒටීඑම්} එකෙන් සල්ලි ගන්න යද්දි {cash|කෑෂ්} ආවේ නෑ, හැබැයි {account|ඇකවුන්ට්|එකවුන්ට්|අකවුන්ට්} එකෙන් {twenty-five thousand rupees|25000 rupees|රුපියල් 25000ක්|රුපියල් 25000|25000 රුපියල්|ට්වෙන්ටි ෆයිව් තවුසන්ඩ් රුපීස්} {deduct|ඩිඩක්ට්} වෙලා—ඒක ගැන {complaint|කම්ප්ලේන්ට්} එකක් {register|රෙජිස්ටර්} කරන්න ඕනේ. {Transaction|ට්‍රාන්සැක්ෂන්} {reference|රෙෆරන්ස්|රිෆරන්ස්} {number|නම්බර්} එක {TXN|ටීඑක්ස්එන්} {නවසිය හතළිස් පහ|945}... මම ආපහු කියන්නම්, {TXN|ටීඑක්ස්එන්} {නවසිය හතළිස් පහ|945}. මගේ අලුත් {NIC|එන්අයිසී} {number|නම්බර්} එක {දහනවයයි අනූ අට දොළහ තිහ හතළිස් පහ හැට හත|199812304567}."
+      },
+      "si-tr4": {
+        "language": "si",
+        "title": "Branch hours and out-of-scope",
+        "transcript": "ඔයාලගේ මහනුවර {main|මේන්} {branch|බ්‍රාන්ච්} එක සෙනසුරාදාට ඇරලා තියෙනවද? ඒ වගේම... මම කියන්න ගියේ... හෙට යාපනයට යන්න {flight|ෆ්ලයිට්} {ticket|ටිකට්} එකක් {book|බුක්} කරලා දෙන්න පුළුවන්ද? ...හරි කමක් නෑ, {branch|බ්‍රාන්ච්} {timing|ටයිමිං|ටයිමින්} එක විතරක් කියන්න, {ඕකේ|okay|ok} ඔව්."
+      },
+      "si-tr5": {
+        "language": "si",
+        "title": "Silence",
+        "transcript": ""
+      },
       "ta-tr1": {
         "language": "ta",
         "title": "Balance and card limit",
@@ -34,6 +86,186 @@
       }
     },
     "recordings": [
+      {
+        "id": "en-tr1/original",
+        "language": "en",
+        "label": "TR1 · Balance and card limit · Original",
+        "audio": "assets/recordings/en/original/tr1.flac"
+      },
+      {
+        "id": "en-tr1/telephony",
+        "language": "en",
+        "label": "TR1 · Balance and card limit · Phone line",
+        "audio": "assets/recordings/en/telephony/tr1.flac"
+      },
+      {
+        "id": "en-tr1/telephony_noise",
+        "language": "en",
+        "label": "TR1 · Balance and card limit · Phone line + office noise",
+        "audio": "assets/recordings/en/telephony_noise/tr1.flac"
+      },
+      {
+        "id": "en-tr2/original",
+        "language": "en",
+        "label": "TR2 · Fund transfer · Original",
+        "audio": "assets/recordings/en/original/tr2.flac"
+      },
+      {
+        "id": "en-tr2/telephony",
+        "language": "en",
+        "label": "TR2 · Fund transfer · Phone line",
+        "audio": "assets/recordings/en/telephony/tr2.flac"
+      },
+      {
+        "id": "en-tr2/telephony_noise",
+        "language": "en",
+        "label": "TR2 · Fund transfer · Phone line + office noise",
+        "audio": "assets/recordings/en/telephony_noise/tr2.flac"
+      },
+      {
+        "id": "en-tr3/original",
+        "language": "en",
+        "label": "TR3 · ATM dispute · Original",
+        "audio": "assets/recordings/en/original/tr3.flac"
+      },
+      {
+        "id": "en-tr3/telephony",
+        "language": "en",
+        "label": "TR3 · ATM dispute · Phone line",
+        "audio": "assets/recordings/en/telephony/tr3.flac"
+      },
+      {
+        "id": "en-tr3/telephony_noise",
+        "language": "en",
+        "label": "TR3 · ATM dispute · Phone line + office noise",
+        "audio": "assets/recordings/en/telephony_noise/tr3.flac"
+      },
+      {
+        "id": "en-tr4/original",
+        "language": "en",
+        "label": "TR4 · Branch hours and out-of-scope · Original",
+        "audio": "assets/recordings/en/original/tr4.flac"
+      },
+      {
+        "id": "en-tr4/telephony",
+        "language": "en",
+        "label": "TR4 · Branch hours and out-of-scope · Phone line",
+        "audio": "assets/recordings/en/telephony/tr4.flac"
+      },
+      {
+        "id": "en-tr4/telephony_noise",
+        "language": "en",
+        "label": "TR4 · Branch hours and out-of-scope · Phone line + office noise",
+        "audio": "assets/recordings/en/telephony_noise/tr4.flac"
+      },
+      {
+        "id": "en-tr5/original",
+        "language": "en",
+        "label": "TR5 · Silence · Original",
+        "audio": "assets/recordings/en/original/tr5.flac"
+      },
+      {
+        "id": "en-tr5/telephony",
+        "language": "en",
+        "label": "TR5 · Silence · Phone line",
+        "audio": "assets/recordings/en/telephony/tr5.flac"
+      },
+      {
+        "id": "en-tr5/telephony_noise",
+        "language": "en",
+        "label": "TR5 · Silence · Phone line + office noise",
+        "audio": "assets/recordings/en/telephony_noise/tr5.flac"
+      },
+      {
+        "id": "si-tr1/original",
+        "language": "si",
+        "label": "TR1 · Balance and card limit · Original",
+        "audio": "assets/recordings/si/original/tr1.flac"
+      },
+      {
+        "id": "si-tr1/telephony",
+        "language": "si",
+        "label": "TR1 · Balance and card limit · Phone line",
+        "audio": "assets/recordings/si/telephony/tr1.flac"
+      },
+      {
+        "id": "si-tr1/telephony_noise",
+        "language": "si",
+        "label": "TR1 · Balance and card limit · Phone line + office noise",
+        "audio": "assets/recordings/si/telephony_noise/tr1.flac"
+      },
+      {
+        "id": "si-tr2/original",
+        "language": "si",
+        "label": "TR2 · Fund transfer · Original",
+        "audio": "assets/recordings/si/original/tr2.flac"
+      },
+      {
+        "id": "si-tr2/telephony",
+        "language": "si",
+        "label": "TR2 · Fund transfer · Phone line",
+        "audio": "assets/recordings/si/telephony/tr2.flac"
+      },
+      {
+        "id": "si-tr2/telephony_noise",
+        "language": "si",
+        "label": "TR2 · Fund transfer · Phone line + office noise",
+        "audio": "assets/recordings/si/telephony_noise/tr2.flac"
+      },
+      {
+        "id": "si-tr3/original",
+        "language": "si",
+        "label": "TR3 · ATM dispute · Original",
+        "audio": "assets/recordings/si/original/tr3.flac"
+      },
+      {
+        "id": "si-tr3/telephony",
+        "language": "si",
+        "label": "TR3 · ATM dispute · Phone line",
+        "audio": "assets/recordings/si/telephony/tr3.flac"
+      },
+      {
+        "id": "si-tr3/telephony_noise",
+        "language": "si",
+        "label": "TR3 · ATM dispute · Phone line + office noise",
+        "audio": "assets/recordings/si/telephony_noise/tr3.flac"
+      },
+      {
+        "id": "si-tr4/original",
+        "language": "si",
+        "label": "TR4 · Branch hours and out-of-scope · Original",
+        "audio": "assets/recordings/si/original/tr4.flac"
+      },
+      {
+        "id": "si-tr4/telephony",
+        "language": "si",
+        "label": "TR4 · Branch hours and out-of-scope · Phone line",
+        "audio": "assets/recordings/si/telephony/tr4.flac"
+      },
+      {
+        "id": "si-tr4/telephony_noise",
+        "language": "si",
+        "label": "TR4 · Branch hours and out-of-scope · Phone line + office noise",
+        "audio": "assets/recordings/si/telephony_noise/tr4.flac"
+      },
+      {
+        "id": "si-tr5/original",
+        "language": "si",
+        "label": "TR5 · Silence · Original",
+        "audio": "assets/recordings/si/original/tr5.flac"
+      },
+      {
+        "id": "si-tr5/telephony",
+        "language": "si",
+        "label": "TR5 · Silence · Phone line",
+        "audio": "assets/recordings/si/telephony/tr5.flac"
+      },
+      {
+        "id": "si-tr5/telephony_noise",
+        "language": "si",
+        "label": "TR5 · Silence · Phone line + office noise",
+        "audio": "assets/recordings/si/telephony_noise/tr5.flac"
+      },
       {
         "id": "ta-tr1/original",
         "language": "ta",
