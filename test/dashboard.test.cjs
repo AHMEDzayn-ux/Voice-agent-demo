@@ -62,7 +62,9 @@ function initDashboard(initialHash = "", runtime = {}) {
   const browser = {
     document: { getElementById: (id) => nodes[id], createElement: node },
     requestAnimationFrame: () => 1, cancelAnimationFrame() {}, performance: { now: () => 123 },
-    location: { hash: initialHash },
+    // file: keeps the Benchmarks tab from calling the benchmark server unless a test asks for it.
+    location: { hash: initialHash, protocol: "file:", hostname: "" },
+    setTimeout, clearTimeout,
     history: { replaceState(_state, _title, hash) { browser.location.hash = hash; } },
     Blob, atob, AbortSignal,
     URL: { createObjectURL: () => "blob:test-call", revokeObjectURL() {} },
@@ -1432,4 +1434,80 @@ test("benchmarks tab shows published results by language and audio version", () 
   assert.match(nodes["intent-empty"].textContent, /No Sinhala benchmark results/);
   nodes["bench-lang-ta"].callbacks.click();
   assert.equal(nodes["bench-results"].hidden, false);
+});
+
+function apiResponse() {
+  const response = { statusCode: 200, headers: {}, body: undefined };
+  response.setHeader = (name, value) => { response.headers[name] = value; };
+  response.status = (code) => { response.statusCode = code; return response; };
+  response.json = (body) => { response.body = body; return response; };
+  return response;
+}
+
+test("bench routes forward to the cloud benchmark server only with the passcode", async (t) => {
+  const benchRun = require("../api/bench-run.js");
+  const benchStatus = require("../api/bench-status.js");
+  const keys = ["BENCH_WORKER_URL", "BENCH_WORKER_TOKEN", "BENCH_RUN_PASSCODE"];
+  const original = new Map(keys.map((key) => [key, process.env[key]]));
+  t.after(() => {
+    for (const [key, value] of original) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  for (const key of keys) delete process.env[key];
+  let response = apiResponse();
+  await benchStatus({ method: "GET", headers: {} }, response);
+  assert.equal(response.statusCode, 503);
+
+  Object.assign(process.env, { BENCH_WORKER_URL: "https://bench.example.com/", BENCH_WORKER_TOKEN: "example-worker-token-0123456789", BENCH_RUN_PASSCODE: "example-passcode" });
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push({ url, options });
+    if (url.endsWith("/run")) return { status: 202, json: async () => ({ state: "running", language: "en", mode: "quick" }) };
+    return { status: 200, json: async () => ({ state: "idle" }) };
+  });
+  response = apiResponse();
+  await benchRun({ method: "POST", headers: {}, body: { language: "en", mode: "quick", passcode: "wrong-passcode" } }, response);
+  assert.equal(response.statusCode, 401);
+  assert.equal(calls.length, 0);
+  response = apiResponse();
+  await benchRun({ method: "POST", headers: { "sec-fetch-site": "cross-site" }, body: { language: "en", mode: "quick", passcode: "example-passcode" } }, response);
+  assert.equal(response.statusCode, 403);
+  response = apiResponse();
+  await benchRun({ method: "POST", headers: {}, body: { language: "en", mode: "quick", passcode: "example-passcode" } }, response);
+  assert.equal(response.statusCode, 202);
+  assert.equal(response.body.location, "cloud");
+  assert.equal(calls[0].url, "https://bench.example.com/run");
+  assert.equal(calls[0].options.headers.Authorization, "Bearer example-worker-token-0123456789");
+  assert.deepEqual(JSON.parse(calls[0].options.body), { language: "en", mode: "quick" });
+  response = apiResponse();
+  await benchStatus({ method: "GET", headers: {} }, response);
+  assert.deepEqual(response.body, { state: "idle", location: "cloud" });
+});
+
+test("benchmarks tab on the website shows newer cloud results and sends the passcode", async () => {
+  const older = { language: "en", name: "English", run_id: "old", published: "2026-12-17T06:00:00Z", started: "2026-12-17T05:00:00Z", location: "local",
+    repeats: 1, warmup: 0, stream: { chunkMs: 50 }, clips: [], variations: [{ id: "original", label: "Original" }], providers: [], summary: [], clipsDetail: [] };
+  const newer = { ...older, run_id: "cloud-run", published: "2026-12-18T06:00:00Z", location: "cloud", site: "Singapore" };
+  const posts = [];
+  const { nodes } = initDashboard("#benchmark", {
+    benchmarkResults: { en: older },
+    location: { hash: "#benchmark", protocol: "https:", hostname: "demo.example.com" },
+    confirm: () => true,
+    async fetch(url, options) {
+      if (url === "/api/bench-results") return { ok: true, status: 200, json: async () => ({ en: newer }) };
+      if (url === "/api/bench-status") return { ok: true, status: 200, json: async () => ({ state: "idle", location: "cloud" }) };
+      posts.push(JSON.parse(options.body));
+      return { ok: true, status: 202, json: async () => ({ state: "running", language: "en", mode: "quick", step: "streaming audio" }) };
+    },
+  });
+  await new Promise(setImmediate);
+  nodes["bench-lang-en"].callbacks.click();
+  assert.match(nodes["bench-run-info"].textContent, /Cloud run.*Singapore/);
+  assert.match(nodes["bench-rerun-status"].textContent, /Ready to rerun on the cloud benchmark server/);
+  nodes["bench-passcode"].value = "example-passcode";
+  await nodes["bench-rerun"].callbacks.click();
+  assert.deepEqual(posts, [{ language: "en", mode: nodes["bench-mode"].value, passcode: "example-passcode" }]);
+  assert.match(nodes["bench-rerun-status"].textContent, /Running the English/);
 });

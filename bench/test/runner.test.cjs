@@ -147,3 +147,23 @@ test("accepted spellings: either script or digits score as correct, per word", (
   assert.ok(cer(reference, "என்ர savings account number 08") > 0);
   assert.equal(resolveReference("no lists here", "x"), "no lists here");
 });
+
+test("benchmark server needs its token and validates runs", async (t) => {
+  const { serve } = require("../src/worker");
+  assert.throws(() => serve({ port: 0, env: { BENCH_WORKER_TOKEN: "short" } }), /at least 24/);
+  const token = "example-worker-token-0123456789";
+  const server = serve({ port: 0, env: { BENCH_WORKER_TOKEN: token, BENCH_LOCATION: "cloud" } });
+  t.after(() => server.close());
+  await new Promise((resolve) => server.once("listening", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const auth = { Authorization: `Bearer ${token}` };
+  assert.equal((await fetch(`${base}/health`)).status, 200);
+  assert.equal((await fetch(`${base}/status`)).status, 401);
+  assert.equal((await fetch(`${base}/status`, { headers: { Authorization: `Bearer ${token}x` } })).status, 401);
+  const status = await fetch(`${base}/status`, { headers: auth });
+  assert.equal((await status.json()).state, "idle");
+  const bad = await fetch(`${base}/run`, { method: "POST", headers: auth, body: JSON.stringify({ language: "xx", mode: "quick" }) });
+  assert.equal(bad.status, 400);
+  const results = await fetch(`${base}/results`, { headers: auth });
+  assert.equal(typeof (await results.json()), "object");
+});

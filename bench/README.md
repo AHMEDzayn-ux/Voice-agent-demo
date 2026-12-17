@@ -77,7 +77,7 @@ Some providers do not support Sinhala: Sarvam and Chariot are disabled in `confi
    ```
 
    Set `BENCH_LOCATION=cloud` and `BENCH_SITE=Singapore` on the cloud server, so the tab labels the run correctly.
-   On the machine that runs the benchmark, `node scripts/dev-server.cjs` (from the repository root) also enables the tab's **Rerun benchmark** button, which runs steps 2-4.
+   The tab's **Rerun benchmark** button runs steps 2-4: on the deployed site through the cloud benchmark server (see "Rerun from the website"), and on `node scripts/dev-server.cjs` on this machine.
 
 ## Output
 
@@ -114,3 +114,34 @@ docker run --rm -v "$PWD/bench/results:/app/bench/results" stt-bench report resu
 ```
 
 Without Docker, install Node 24 and ffmpeg on the VM, clone the repository and follow "Setup".
+
+## Rerun from the website
+
+The website cannot run the benchmark itself: a run takes 20 minutes to several hours and needs ffmpeg.
+The **Rerun benchmark** button asks a benchmark server in the cloud to run it, so home network latency is not included.
+
+1. Create a Linux VM in Singapore, for example 2 vCPU and 4 GB RAM, with Docker.
+2. Make a token: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
+3. On the VM, put the provider keys in `.env` with `BENCH_WORKER_TOKEN=<token>`, `BENCH_LOCATION=cloud` and `BENCH_SITE=Singapore`.
+4. Build and start the server (from the repository root):
+
+   ```sh
+   docker build -f bench/Dockerfile --build-arg GIT_COMMIT=$(git rev-parse --short HEAD) -t stt-bench .
+   docker run -d --name stt-bench --restart unless-stopped --env-file .env -p 127.0.0.1:8080:8080 \
+     -v bench-results:/app/bench/results -v bench-published:/app/public/assets/benchmarks stt-bench
+   ```
+
+5. Put HTTPS in front of port 8080, for example Caddy with a domain name (`caddy reverse-proxy --from bench.example.com --to 127.0.0.1:8080`).
+   Do not expose port 8080 to the internet without HTTPS: the token is sent with every request.
+6. In Vercel, set `BENCH_WORKER_URL=https://bench.example.com`, the same `BENCH_WORKER_TOKEN`, and `BENCH_RUN_PASSCODE` (what you type next to the button). Redeploy.
+
+The server runs one job at a time: run, retry failed attempts, score, report and publish.
+The tab shows the server's latest results in place of the ones bundled with the site.
+To bundle them with the site, copy the run folder from the server's `bench-results` volume into `bench/results/`, run `node src/cli.js publish results/<run folder>`, commit and redeploy.
+
+| Server route | Purpose |
+|---|---|
+| `POST /run` | Start a run: `{"language": "ta", "mode": "quick"}` or `"full"`. |
+| `GET /status` | The current or last job. |
+| `GET /results` | The published results of every language on the server. |
+| `GET /health` | Liveness check, no token needed. |

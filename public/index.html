@@ -262,9 +262,10 @@
             <option value="quick">Quick check: 1 run per recording</option>
             <option value="full">Full benchmark: 5 runs + 1 warm-up</option>
           </select></div>
+          <div class="local-select"><label for="bench-passcode">Passcode</label><input id="bench-passcode" type="password" autocomplete="off" spellcheck="false"></div>
           <button type="button" class="bench-button" id="bench-rerun">Rerun benchmark</button>
         </div>
-        <p id="bench-rerun-status" class="section-note" role="status">Rerunning works when this page is served by the benchmark machine with node scripts/dev-server.cjs.</p>
+        <p id="bench-rerun-status" class="section-note" role="status">Runs on the cloud benchmark server, so home network latency is not included. Starting a run needs the passcode.</p>
       </section>
     </section>
     <section id="costs" class="view" role="tabpanel" aria-labelledby="tab-costs" tabindex="0" hidden>

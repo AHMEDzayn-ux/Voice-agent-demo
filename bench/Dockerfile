@@ -1,6 +1,9 @@
 # Build from the repository root so the runner can load the site's shared provider code:
 #   docker build -f bench/Dockerfile -t stt-bench .
 #   docker run --rm --env-file .env -v "$PWD/bench/results:/app/bench/results" stt-bench run --lang ta --label sg
+# With no command it starts the benchmark server for the website's Rerun button (see bench/README.md):
+#   docker run -d --restart unless-stopped --env-file .env -e BENCH_LOCATION=cloud -p 8080:8080 \
+#     -v bench-results:/app/bench/results -v bench-published:/app/public/assets/benchmarks stt-bench
 FROM node:24-slim
 
 # ffmpeg resamples clips for providers that need another rate (and rebuilds variations with "prepare").
@@ -18,4 +21,5 @@ ARG GIT_COMMIT=unknown
 ENV BENCH_GIT_COMMIT=$GIT_COMMIT
 WORKDIR /app/bench
 ENTRYPOINT ["node", "src/cli.js"]
-CMD ["providers"]
+EXPOSE 8080
+CMD ["serve", "--port", "8080"]

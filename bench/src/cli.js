@@ -11,6 +11,7 @@
 //   node src/cli.js report              results/<run>
 //   node src/cli.js publish             results/<run>   (shows a scored run on the site's Benchmarks tab)
 //   node src/cli.js site                (copies every language's recordings into the demo site)
+//   node src/cli.js serve [--port 8080]  (cloud benchmark server for the site's Rerun button; needs BENCH_WORKER_TOKEN)
 const fs = require("fs");
 const path = require("path");
 
@@ -131,6 +132,11 @@ async function main() {
         .map((name) => loadConfig({ lang: path.basename(name, ".json") }));
       const catalog = require("./site").exportSite(configs, root);
       console.log(`Site catalog: ${catalog.recordings.length} recordings in ${Object.values(catalog.languages).join(", ")}.`);
+      break;
+    }
+    case "serve": {
+      require("./worker").serve({ port: Number(options.port || env.PORT || 8080), env });
+      await new Promise(() => {}); // runs until stopped
       break;
     }
     default:

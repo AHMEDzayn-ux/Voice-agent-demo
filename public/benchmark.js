@@ -190,34 +190,52 @@
   get("bench-variation").addEventListener("change", render);
   get("bench-sort").addEventListener("change", render);
 
-  // Rerun: only the local benchmark server (scripts/dev-server.cjs) offers these routes.
+  // Rerun: the website forwards to the cloud benchmark server (api/bench-*.js); the local server
+  // (scripts/dev-server.cjs) runs it on this machine instead.
   const status = get("bench-rerun-status");
   const button = get("bench-rerun");
   let polling;
+  let where = location.hostname === "localhost" || location.hostname === "127.0.0.1" ? "this machine" : "the cloud benchmark server";
 
   function describe(job) {
     if (job.state === "running") return `Running the ${languageNames[job.language] || job.language} ${job.mode === "full" ? "full benchmark" : "quick check"} · ${job.step}${job.last ? ` · ${job.last}` : ""}`;
     if (job.state === "done") return `Finished ${new Date(job.finished).toLocaleTimeString()}. The results below are updated.`;
     if (job.state === "failed") return `The run stopped: ${job.error}`;
-    return "Ready to rerun on this machine.";
+    return `Ready to rerun on ${where}.`;
   }
 
-  async function reload(code) {
-    const response = await fetch(`assets/benchmarks/${code}.json`, { cache: "no-store" });
-    if (response.ok) results[code] = await response.json();
-    render();
+  // Results the benchmark server published after this site was built replace the bundled ones.
+  async function loadLatest() {
+    try {
+      const response = await fetch("/api/bench-results", { cache: "no-store" });
+      if (!response.ok) return;
+      const latest = await response.json();
+      for (const [code, data] of Object.entries(latest || {})) {
+        if (!languageNames[code] || !data?.summary) continue;
+        if (!results[code] || String(data.published || "") > String(results[code].published || "")) results[code] = data;
+      }
+      render();
+    } catch {
+      // The bundled results stay.
+    }
   }
 
   async function poll() {
     clearTimeout(polling);
     try {
       const response = await fetch("/api/bench-status", { cache: "no-store" });
+      const job = await response.json().catch(() => ({}));
+      if (response.status === 503) {
+        status.textContent = "No cloud benchmark server is set up for this site yet. The results below are the last published run.";
+        button.disabled = true;
+        return;
+      }
       if (!response.ok) throw new Error();
-      const job = await response.json();
+      if (job.location === "cloud") where = "the cloud benchmark server";
       status.textContent = describe(job);
       button.disabled = job.state === "running";
       if (job.state === "running") polling = setTimeout(poll, 5000);
-      else if (job.state === "done" && job.language) await reload(job.language);
+      else if (job.state === "done" && job.language) await loadLatest();
     } catch {
       button.disabled = false;
     }
@@ -227,15 +245,15 @@
     const mode = get("bench-mode").value;
     const name = languageNames[language];
     const duration = mode === "full" ? "several hours" : "about 40 minutes";
-    if (typeof confirm === "function" && !confirm(`Rerun the ${name} benchmark (${mode === "full" ? "full" : "quick check"})? It streams every recording to every ready model, uses provider credits and takes ${duration}.`)) return;
+    if (typeof confirm === "function" && !confirm(`Rerun the ${name} benchmark on ${where} (${mode === "full" ? "full" : "quick check"})? It streams every recording to every ready model, uses provider credits and takes ${duration}.`)) return;
     button.disabled = true;
     try {
       const response = await fetch("/api/bench-run", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ language, mode }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ language, mode, passcode: get("bench-passcode").value }),
       });
       const body = await response.json().catch(() => ({}));
       if (response.status === 404 || response.status === 405) {
-        status.textContent = "Rerunning needs the benchmark machine: start the site there with node scripts/dev-server.cjs, or run the benchmark from bench/ and publish it.";
+        status.textContent = "This copy of the site cannot start runs. Use the deployed site with a benchmark server, or run node scripts/dev-server.cjs.";
         button.disabled = false;
         return;
       }
@@ -249,5 +267,8 @@
   });
 
   render();
-  if (location.hostname === "localhost" || location.hostname === "127.0.0.1") void poll();
+  if (location.protocol !== "file:") {
+    void loadLatest();
+    void poll();
+  }
 })();

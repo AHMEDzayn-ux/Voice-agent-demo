@@ -262,7 +262,7 @@ tr :first-child { text-align: left; }
 /* Benchmarks tab */
 .bench-controls, .bench-rerun-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 16px; margin-bottom: 8px; }
 .bench-controls .local-select, .bench-rerun-controls .local-select { display: grid; gap: 3px; font-size: .875rem; color: var(--muted); }
-.bench-controls select, .bench-rerun-controls select { min-height: 36px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 7px; color: var(--ink); background: #fbfcf5; }
+.bench-controls select, .bench-rerun-controls :is(select, input) { min-height: 36px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 7px; color: var(--ink); background: #fbfcf5; font: inherit; }
 .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fbfcf5; }
 .segmented button { min-height: 36px; padding: 5px 14px; border: 0; background: none; color: var(--ink); font-weight: 650; }
 .segmented button + button { border-left: 1px solid var(--line); }
