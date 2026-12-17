@@ -274,11 +274,11 @@ function showResults() {
 }
 
 function setupViews() {
-  const tabs = ["live", "benchmark", "costs", "deployment"];
+  const tabs = ["live", "benchmark", "method", "costs", "deployment"];
   const views = [...tabs, "cleanup"];
   const fromHash = () => {
     const name = window.location.hash.slice(1);
-    if (name === "method" || name === "decision") return "benchmark";
+    if (name === "decision") return "benchmark";
     if (name === "replay") {
       el("replay").open = true;
       return "cleanup";

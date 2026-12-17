@@ -293,3 +293,28 @@ tr :first-child { text-align: left; }
 .bench-rerun .section-note { margin: 4px 0 0; }
 .bench-rerun-controls input { min-height: 32px; padding: 4px 8px; }
 @media (max-width: 560px) { .bench-definitions { grid-template-columns: 1fr; } }
+
+/* Method tab: the benchmark plan's pipeline diagram. */
+.method-figure { margin: 16px 0 8px; }
+.method-flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; margin: 0; padding: 0; list-style: none; }
+.method-step { position: relative; border: 1px solid #b8c2d3; border-radius: 8px; background: #f4f6fa; overflow: visible; }
+.method-step h3 { margin: 0; padding: 8px 10px; border-radius: 7px 7px 0 0; background: #1f3458; color: #fff; font-size: .85rem; font-weight: 600; text-align: center; }
+.method-step-final h3 { background: #2e6f7e; }
+.method-step p { margin: 6px 10px; color: var(--ink); font-size: .8rem; line-height: 1.4; text-align: center; }
+.method-step:not(:last-child)::after { content: "→"; position: absolute; top: 50%; right: -22px; transform: translateY(-50%); color: #1f3458; font-size: 1.2rem; }
+.method-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; margin: 22px 0 8px; padding-inline: 12%; }
+.method-check { border: 1px solid; border-radius: 8px; padding: 0 0 8px; font-size: .8rem; line-height: 1.45; }
+.method-check h3 { margin: 0 0 6px; padding: 8px 10px; border-radius: 7px 7px 0 0; color: #fff; font-size: .85rem; font-weight: 600; text-align: center; }
+.method-check p, .method-check ol { margin: 4px 12px; }
+.method-check ol { padding-left: 18px; }
+.method-check-stt { border-color: #2e6f7e; background: #eef6f7; }
+.method-check-stt h3 { background: #2e6f7e; }
+.method-check-llm { border-color: #d0661d; background: #fdf3ea; }
+.method-check-llm h3 { background: #d0661d; }
+.method-heading { margin: 20px 0 4px; font-size: 1rem; font-weight: 600; }
+.method-group th { background: var(--subtle); font-weight: 600; }
+.method-notes { margin: 6px 0 0; padding-left: 20px; color: var(--ink); font-size: .88rem; line-height: 1.55; }
+@media (max-width: 760px) {
+  .method-flow, .method-checks { grid-template-columns: minmax(0, 1fr); gap: 22px; padding-inline: 0; }
+  .method-step:not(:last-child)::after { content: "↓"; top: auto; right: auto; bottom: -21px; left: 50%; transform: translateX(-50%); }
+}

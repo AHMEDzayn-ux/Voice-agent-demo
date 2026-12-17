@@ -25,6 +25,7 @@
         <div class="view-tabs" role="tablist" aria-label="Comparison views">
           <button type="button" id="tab-live" role="tab" aria-selected="true" aria-controls="live">Live test</button>
           <button type="button" id="tab-benchmark" role="tab" aria-selected="false" aria-controls="benchmark" tabindex="-1">Benchmarks</button>
+          <button type="button" id="tab-method" role="tab" aria-selected="false" aria-controls="method" tabindex="-1">Method</button>
           <button type="button" id="tab-costs" role="tab" aria-selected="false" aria-controls="costs" tabindex="-1">Costs</button>
           <button type="button" id="tab-deployment" role="tab" aria-selected="false" aria-controls="deployment" tabindex="-1">Deployment</button>
         </div>
@@ -278,6 +279,115 @@
         <p id="bench-rerun-status" class="section-note" role="status">Runs on the cloud benchmark server, so home network latency is not included. Starting a run needs the passcode.</p>
       </section>
     </section>
+    <section id="method" class="view" role="tabpanel" aria-labelledby="tab-method" tabindex="0" hidden>
+      <div class="section-title"><h2>How the benchmark works</h2><p>From the benchmark plan, as it was carried out. <a href="assets/docs/benchmark-plan.pdf">Original plan (PDF)</a></p></div>
+      <p class="section-note">Every model gets the same recorded bank calls, streamed in real time as if from a phone line. Scores are taken at two checkpoints: the raw transcript from the speech model, and the account numbers, amounts and request that one fixed LLM reads from that transcript.</p>
+
+      <figure class="method-figure">
+        <ol class="method-flow" aria-label="Benchmark pipeline">
+          <li class="method-step"><h3>1. Audio preparation</h3><p>4 bank calls + 1 silent clip per language</p><p>× 3 versions: original, phone line, phone line + office noise</p></li>
+          <li class="method-step"><h3>2. Streaming speech-to-text</h3><p>50 ms chunks in real time</p><p>Logs the time of every partial and final result</p><p>Output: raw transcript</p></li>
+          <li class="method-step"><h3>3. Fixed extraction LLM</h3><p>Same model and prompt for every transcript, temperature 0</p><p>Turns spoken numbers into digits, applies the caller's corrections</p><p>Output: JSON</p></li>
+          <li class="method-step method-step-final"><h3>4. Scorecard</h3><p>Compared with the correct answers</p><p>Ranked separately for each audio version</p></li>
+        </ol>
+        <div class="method-checks">
+          <section class="method-check method-check-stt">
+            <h3>Checkpoint 1 · speech model, before the LLM</h3>
+            <p>Scored from the stream's timestamps and raw text:</p>
+            <ol><li>Time to first text</li><li>Time to final text after speech ends</li><li>Words invented on silence</li><li>Character error rate (CER)</li></ol>
+          </section>
+          <section class="method-check method-check-llm">
+            <h3>Checkpoint 2 · business result, after the LLM</h3>
+            <p>Scored on the extracted JSON:</p>
+            <ol><li>Key fields exactly right (NIC, account number, amount, phone)</li><li>Request understood (intent)</li><li>All details recovered (slots)</li></ol>
+            <p><strong>These decide which model we recommend.</strong></p>
+          </section>
+        </div>
+        <figcaption class="section-note">Checkpoint 1 shows how the speech model behaves; checkpoint 2 shows whether the call would be handled correctly.</figcaption>
+      </figure>
+
+      <h3 class="method-heading">Test calls</h3>
+      <p class="section-note">Native speakers recorded the same five scripts in Sinhala, Tamil and English, with natural Singlish and Tanglish code-switching. Each call has a trap a voice agent must handle.</p>
+      <div class="table-scroll evidence-table" role="region" aria-label="Test calls" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">Clip</th><th scope="col">The caller asks</th><th scope="col">What it tests</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">tr1</th><td>Savings balance and credit card limit; gives an account number and an old NIC</td><td>Corrects the last digit mid-sentence, then repeats the whole number</td></tr>
+            <tr><th scope="row">tr2</th><td>Fund transfer to another person, SMS to a mobile number</td><td>Changes the amount twice ("not 3 lakh 50 thousand, …")</td></tr>
+            <tr><th scope="row">tr3</th><td>Complaint about an ATM that took money without giving cash</td><td>Transaction reference with letters and zeros, new 12-digit NIC</td></tr>
+            <tr><th scope="row">tr4</th><td>Branch opening days and hours</td><td>Asks the bank to book a flight, then withdraws the request</td></tr>
+            <tr><th scope="row">tr5</th><td>Nothing: line noise only</td><td>Does the model invent words on silence?</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="method-heading">Audio versions</h3>
+      <div class="table-scroll evidence-table" role="region" aria-label="Audio versions" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">Version</th><th scope="col">Processing</th><th scope="col">Purpose</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Original</th><td>16 kHz mono, clean</td><td>Best-case accuracy and speed</td></tr>
+            <tr><th scope="row">Phone line</th><td>300–3400 Hz band, AMR-NB 12.2 kbit/s mobile codec, then G.711 μ-law at 8 kHz</td><td>The audio a call centre actually receives from a mobile caller</td></tr>
+            <tr><th scope="row">Phone line + noise</th><td>Phone line with office background noise at 15 dB below the voice</td><td>Real call conditions. <strong>The recommendation is based on this version.</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="method-heading">Models tested</h3>
+      <div class="table-scroll evidence-table" role="region" aria-label="Models tested" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">Provider</th><th scope="col">Main model</th><th scope="col">Second model</th><th scope="col">Languages</th><th scope="col">Status</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">ElevenLabs</th><td>scribe_v3_live</td><td>scribe_v2_realtime</td><td>Sinhala, Tamil, English</td><td>Tested</td></tr>
+            <tr><th scope="row">Google</th><td>gemini-transcribe-live-1</td><td>chirp_2</td><td>Sinhala, Tamil, English</td><td>Gemini tested; Chirp 2 waits for the Speech-to-Text API on our Google Cloud project</td></tr>
+            <tr><th scope="row">Microsoft Azure</th><td>MAI-Transcribe-2-Streaming</td><td>Azure Speech real-time</td><td>Sinhala, Tamil, English</td><td>Azure Speech tested; MAI waits for a Foundry resource in a supported region</td></tr>
+            <tr><th scope="row">Deepgram</th><td>nova-3</td><td>–</td><td>Sinhala, Tamil, English</td><td>Tested</td></tr>
+            <tr><th scope="row">OpenAI</th><td>gpt-live-transcribe</td><td>gpt-transcribe</td><td>Sinhala, Tamil, English</td><td>Tested (no Sinhala language setting, so prompt only)</td></tr>
+            <tr><th scope="row">Gladia</th><td>solaria-1</td><td>–</td><td>Sinhala, Tamil, English</td><td>Tested</td></tr>
+            <tr><th scope="row">Sarvam AI</th><td>saaras:v4</td><td>saaras:v3</td><td>Tamil, English</td><td>Tested; no Sinhala</td></tr>
+            <tr><th scope="row">Chariot (IndiaAI)</th><td>Chariot-1 high accuracy</td><td>Chariot-1 balanced</td><td>Tamil, English</td><td>Tested; no Sinhala</td></tr>
+            <tr><th scope="row">Bhashini</th><td>Streaming STT</td><td>–</td><td>Tamil</td><td>Dropped: we cannot open an account</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="method-heading">Metrics and formulas</h3>
+      <div class="table-scroll evidence-table" role="region" aria-label="Metrics" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">Metric</th><th scope="col">Formula</th><th scope="col">Why it matters</th></tr></thead>
+          <tbody>
+            <tr class="method-group"><th scope="rowgroup" colspan="3">Checkpoint 1 · speech model</th></tr>
+            <tr><th scope="row">Time to first text</th><td>First partial text − start of speech</td><td>Shows whether the model streams or waits for the whole turn</td></tr>
+            <tr><th scope="row">Final text after speech</th><td>Last final result − end of speech</td><td>Main speed measure: the agent cannot reply before this</td></tr>
+            <tr><th scope="row">Words on silence</th><td>Words returned for the silent clip</td><td>Safety on phone lines; target 0</td></tr>
+            <tr><th scope="row">Character error rate</th><td>(Substituted + deleted + inserted characters) ÷ reference characters</td><td>Text quality tie-breaker. Unicode NFC, joiners, spaces and punctuation are normalized; English terms in either script, numbers in digits or words, and spoken spellings all count as correct</td></tr>
+            <tr class="method-group"><th scope="rowgroup" colspan="3">Checkpoint 2 · business result</th></tr>
+            <tr><th scope="row">Key fields exactly right</th><td>Exactly matching NICs, account numbers, amounts and phone numbers ÷ expected</td><td>Safety gate: the agent must not act on a wrong number</td></tr>
+            <tr><th scope="row">Intent</th><td>Calls where the right request was found ÷ calls</td><td>The call is routed correctly</td></tr>
+            <tr><th scope="row">Slots</th><td>Details recovered ÷ details expected</td><td>The workflow gets every parameter it needs</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="method-heading">How a run is done</h3>
+      <ul class="method-notes">
+        <li>The runner is a headless program. It streams each clip in 50 ms chunks at real-time speed and timestamps every event with a high-resolution clock.</li>
+        <li>A full run has 1 warm-up round, then 5 repeats of every clip, version and model. Results show averages and p50/p90.</li>
+        <li>Runs for latency decisions use the cloud benchmark server (Azure, Korea Central), so a home connection does not add delay. A run where audio queued for more than 100 ms is flagged as network-limited.</li>
+        <li>The extraction LLM (Gemini 3.5 Flash, temperature 0, one locked prompt) was first checked on the correct transcripts: 5 of 5 clips right in each language.</li>
+        <li>Raw events, transcripts and scores are saved as JSON and CSV for each run. The Benchmarks tab shows local and cloud runs separately.</li>
+      </ul>
+
+      <h3 class="method-heading">Changes from the original plan</h3>
+      <ul class="method-notes">
+        <li>English was added as a third language.</li>
+        <li>Chunks are 50 ms instead of 100 ms, the same for every model, which is closer to how a phone line delivers audio.</li>
+        <li>The phone-line version also goes through a mobile codec (AMR-NB) and G.711 μ-law, not only a band-pass filter.</li>
+        <li>The plan pinned services to Singapore. Our Azure subscription cannot use Singapore, and OpenAI and Gemini refuse Hong Kong, so the benchmark server is in Korea Central.</li>
+        <li>Bhashini was dropped. Chirp 2 and MAI-Transcribe are not tested yet (see Models tested).</li>
+      </ul>
+    </section>
+
     <section id="costs" class="view" role="tabpanel" aria-labelledby="tab-costs" tabindex="0" hidden>
       <div class="section-title"><h2>Monthly cost</h2><p>Rate cards checked <time datetime="2026-12-17">17 December 2026</time>. Models in benchmark rank order. Estimates in USD unless shown.</p></div>
       <div class="cost-inputs cost-main-input">
