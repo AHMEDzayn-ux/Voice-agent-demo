@@ -173,6 +173,17 @@ async function run({ config, env, root, options }) {
     events: path.join(outDir, "events.jsonl"),
     raw: path.join(outDir, "raw.jsonl"),
   };
+  // On resume, failed attempts run again: drop their rows so each attempt is counted once.
+  if (options.resume) {
+    const failed = new Set(readJsonLines(files.attempts).filter((row) => row.error).map((row) => `${row.attempt}|${row.provider}`));
+    if (failed.size) {
+      for (const file of Object.values(files)) {
+        const kept = readJsonLines(file).filter((row) => !failed.has(`${row.attempt}|${row.provider}`));
+        fs.writeFileSync(file, kept.map((row) => JSON.stringify(row)).join("\n") + (kept.length ? "\n" : ""));
+      }
+      console.log(`Resuming: retrying ${failed.size} failed attempts.`);
+    }
+  }
   const done = new Set(readJsonLines(files.attempts).map((row) => `${row.attempt}|${row.provider}`));
   if (!options.resume) {
     fs.writeFileSync(path.join(outDir, "run.json"), JSON.stringify({
