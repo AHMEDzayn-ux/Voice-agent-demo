@@ -1500,7 +1500,7 @@ test("bench routes forward to the cloud benchmark server only with the passcode"
   assert.deepEqual(response.body, { state: "idle", location: "cloud" });
 });
 
-test("benchmarks tab on the website shows newer cloud results and sends the passcode", async () => {
+test("benchmarks tab on the website keeps local and cloud runs apart and sends the passcode", async () => {
   const older = { language: "en", name: "English", run_id: "old", published: "2026-12-17T06:00:00Z", started: "2026-12-17T05:00:00Z", location: "local",
     repeats: 1, warmup: 0, stream: { chunkMs: 50 }, clips: [], variations: [{ id: "original", label: "Original" }], providers: [], summary: [], clipsDetail: [] };
   const newer = { ...older, run_id: "cloud-run", published: "2026-12-18T06:00:00Z", location: "cloud", site: "Singapore" };
@@ -1518,7 +1518,17 @@ test("benchmarks tab on the website shows newer cloud results and sends the pass
   });
   await new Promise(setImmediate);
   nodes["bench-lang-en"].callbacks.click();
+  // The local run stays the default view; the cloud run is offered next to it.
+  assert.deepEqual(nodes["bench-source"].children.map((option) => option.value), ["local", "cloud"]);
+  assert.equal(nodes["bench-source"].disabled, false);
+  assert.match(nodes["bench-run-info"].textContent, /Local run/);
+  nodes["bench-source"].value = "cloud";
+  nodes["bench-source"].callbacks.change();
   assert.match(nodes["bench-run-info"].textContent, /Cloud run.*Singapore/);
+  // A language with only a local run shows it, whichever run is selected.
+  nodes["bench-lang-ta"].callbacks.click();
+  assert.deepEqual(nodes["bench-source"].children.map((option) => option.value), []);
+  nodes["bench-lang-en"].callbacks.click();
   assert.match(nodes["bench-rerun-status"].textContent, /Ready to rerun on the cloud benchmark server/);
   nodes["bench-passcode"].value = "example-passcode";
   await nodes["bench-rerun"].callbacks.click();

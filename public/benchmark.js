@@ -5,9 +5,18 @@
 (() => {
   const get = (id) => document.getElementById(id);
   if (!get("bench-rows")) return;
-  const results = globalThis.BenchmarkResults || {};
   const languageNames = { ta: "Tamil", si: "Sinhala", en: "English" };
+  const sourceNames = { local: "Local run (home network)", cloud: "Cloud run" };
+  // Local and cloud runs are kept apart, so a cloud rerun never hides the local results.
+  const runs = { local: {}, cloud: {} };
+  const kind = (data) => (data?.location === "cloud" ? "cloud" : "local");
+  function keep(code, data) {
+    const store = runs[kind(data)];
+    if (!store[code] || String(data.published || "") > String(store[code].published || "")) store[code] = data;
+  }
+  for (const [code, data] of Object.entries(globalThis.BenchmarkResults || {})) if (data?.summary) keep(code, data);
   let language = "ta";
+  let source = "local";
 
   const make = (tag, text, className) => {
     const node = document.createElement(tag);
@@ -21,8 +30,30 @@
   const signed = (value, format) => (finite(value) ? `${value > 0 ? "+" : value < 0 ? "−" : "±"}${format(Math.abs(value))}` : "–");
   const date = (iso) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
 
+  // The run kinds that have results for a language, local first.
+  const sourcesFor = (code) => Object.keys(runs).filter((key) => runs[key][code]);
+  function shownSource(code) {
+    const available = sourcesFor(code);
+    return available.includes(source) ? source : available[0] || source;
+  }
   function current() {
-    return results[language] || null;
+    return runs[shownSource(language)][language] || null;
+  }
+  // Per language, the results of the selected run kind, or the other kind when that is all there is.
+  function shown() {
+    return Object.fromEntries(Object.keys(languageNames).map((code) => [code, runs[shownSource(code)][code]]).filter(([, data]) => data));
+  }
+
+  function fillSources() {
+    const select = get("bench-source");
+    select.replaceChildren();
+    for (const key of sourcesFor(language)) {
+      const option = make("option", sourceNames[key]);
+      option.value = key;
+      select.append(option);
+    }
+    select.value = shownSource(language);
+    select.disabled = sourcesFor(language).length < 2;
   }
 
   function label(data, id) {
@@ -135,7 +166,7 @@
   function renderRanking() {
     const body = get("bench-ranking-rows");
     body.replaceChildren();
-    const ranking = globalThis.BenchmarkCore?.rankProviders(results) || [];
+    const ranking = globalThis.BenchmarkCore?.rankProviders(shown()) || [];
     for (const entry of ranking) {
       const tr = make("tr");
       const name = make("th");
@@ -242,6 +273,7 @@
       get(`bench-lang-${code}`).setAttribute("aria-pressed", String(code === language));
     }
     renderRanking();
+    fillSources();
     const data = current();
     fillVariations(data);
     renderInfo(data);
@@ -264,6 +296,10 @@
       render();
     });
   }
+  get("bench-source").addEventListener("change", () => {
+    source = get("bench-source").value || "local";
+    render();
+  });
   get("bench-variation").addEventListener("change", render);
   get("bench-sort").addEventListener("change", render);
 
@@ -272,16 +308,17 @@
   const status = get("bench-rerun-status");
   const button = get("bench-rerun");
   let polling;
+  let watched = false;
   let where = location.hostname === "localhost" || location.hostname === "127.0.0.1" ? "this machine" : "the cloud benchmark server";
 
   function describe(job) {
     if (job.state === "running") return `Running the ${languageNames[job.language] || job.language} ${job.mode === "full" ? "full benchmark" : "quick check"} · ${job.step}${job.last ? ` · ${job.last}` : ""}`;
-    if (job.state === "done") return `Finished ${new Date(job.finished).toLocaleTimeString()}. The results below are updated.`;
+    if (job.state === "done") return `Finished ${new Date(job.finished).toLocaleTimeString()}. Its results are shown below; the Run list switches between them and the earlier run.`;
     if (job.state === "failed") return `The run stopped: ${job.error}`;
     return `Ready to rerun on ${where}.`;
   }
 
-  // Results the benchmark server published after this site was built replace the bundled ones.
+  // Results the benchmark server published after this site was built: each replaces only an older run of its own kind.
   async function loadLatest() {
     try {
       const response = await fetch("/api/bench-results", { cache: "no-store" });
@@ -289,7 +326,7 @@
       const latest = await response.json();
       for (const [code, data] of Object.entries(latest || {})) {
         if (!languageNames[code] || !data?.summary) continue;
-        if (!results[code] || String(data.published || "") > String(results[code].published || "")) results[code] = data;
+        keep(code, data);
       }
       render();
     } catch {
@@ -311,8 +348,19 @@
       if (job.location === "cloud") where = "the cloud benchmark server";
       status.textContent = describe(job);
       button.disabled = job.state === "running";
-      if (job.state === "running") polling = setTimeout(poll, 5000);
-      else if (job.state === "done" && job.language) await loadLatest();
+      if (job.state === "running") {
+        watched = true;
+        polling = setTimeout(poll, 5000);
+      } else if (job.state === "done" && job.language) {
+        await loadLatest();
+        // A run that finished while this page was open: show its results. The other run stays in the Run list.
+        if (watched && languageNames[job.language]) {
+          watched = false;
+          language = job.language;
+          source = job.location === "cloud" ? "cloud" : "local";
+          render();
+        }
+      }
     } catch {
       button.disabled = false;
     }
