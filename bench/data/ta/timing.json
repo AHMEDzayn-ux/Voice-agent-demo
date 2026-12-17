@@ -153,7 +153,7 @@
       "noise_floor_db": -53.72,
       "peak_db": -19.622
     },
-    "noise_gain": 2.0867,
+    "noise_gain": 1.1735,
     "codec_delay_ms": {
       "telephony": 6.9,
       "telephony_noise": 6.9
@@ -325,7 +325,7 @@
       "noise_floor_db": -51.157,
       "peak_db": -16.53
     },
-    "noise_gain": 2.535,
+    "noise_gain": 1.4255,
     "codec_delay_ms": {
       "telephony": 6.8,
       "telephony_noise": 6.8
@@ -475,7 +475,7 @@
       "noise_floor_db": -49.135,
       "peak_db": -15.103
     },
-    "noise_gain": 3.0018,
+    "noise_gain": 1.688,
     "codec_delay_ms": {
       "telephony": 6.8,
       "telephony_noise": 6.8
@@ -549,7 +549,7 @@
       "noise_floor_db": -54.569,
       "peak_db": -16.176
     },
-    "noise_gain": 2.7294,
+    "noise_gain": 1.5348,
     "codec_delay_ms": {
       "telephony": 6.9,
       "telephony_noise": 6.9
@@ -568,7 +568,7 @@
       "noise_floor_db": -61.686,
       "peak_db": -53.237
     },
-    "noise_gain": 2.5882,
+    "noise_gain": 1.4555,
     "codec_delay_ms": {
       "telephony": 0,
       "telephony_noise": 0

@@ -18,7 +18,7 @@
   "warmup": 1,
   "audio": {
     "noise": "data/noise/office.wav",
-    "snrDb": 10,
+    "snrDb": 15,
     "telephony": { "highpassHz": 300, "lowpassHz": 3400, "amrBitrate": "12.2k", "g711": "pcm_mulaw" }
   },
   "codemixPrompt": "Sri Lankan Tamil speech with English banking words. Write English words in Latin script and Tamil words in Tamil script.",
