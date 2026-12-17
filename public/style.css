@@ -279,6 +279,13 @@ tr :first-child { text-align: left; }
 .bench-table th small { display: block; font-weight: 500; color: var(--muted); }
 .bench-table td.best { font-weight: 800; color: var(--green); }
 .bench-table td small { display: inline; color: var(--muted); margin-left: 3px; }
+.bench-verdict { margin: 8px 0 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; }
+.bench-verdict h3 { margin: 0 0 6px; font-size: .95rem; font-weight: 600; }
+.bench-verdict dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; font-size: .9rem; }
+.bench-verdict dt { font-weight: 600; }
+.bench-verdict dd { margin: 0; }
+.bench-verdict dd.note { color: var(--muted); }
+@media (max-width: 560px) { .bench-verdict dl { grid-template-columns: 1fr; } .bench-verdict dd { margin-bottom: 4px; } }
 .bench-definitions { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 4px 0 8px; font-size: .9rem; }
 .bench-definitions dt { font-weight: 700; }
 .bench-definitions dd { margin: 0; color: var(--muted); }

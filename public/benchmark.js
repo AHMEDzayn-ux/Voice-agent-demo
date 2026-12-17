@@ -73,6 +73,64 @@
     return notes.join(" · ") || "None";
   }
 
+  // A short verdict for one language, so the decision does not need the tables. Phone audio with noise is
+  // what the voice agents receive, so it decides; clean audio breaks ties.
+  function verdict(data) {
+    const ids = data.variations.map((variation) => variation.id);
+    const phone = ids.includes("telephony_noise") ? "telephony_noise" : ids.at(-1);
+    const phoneName = data.variations.find((variation) => variation.id === phone)?.label || phone;
+    const rowsOf = (variation) => data.summary.filter((row) => row.variation === variation && row.attempts > row.errors);
+    const clean = new Map(rowsOf("original").map((row) => [row.provider, row]));
+    const rows = rowsOf(phone);
+    if (!rows.length) return [];
+    const scored = rows.some((row) => finite(row.entity_exact));
+    const value = (row, key, fallback) => (finite(row?.[key]) ? row[key] : fallback);
+    const ranked = [...rows].sort((a, b) => (scored ? value(b, "entity_exact", -1) - value(a, "entity_exact", -1) : 0)
+      || value(clean.get(b.provider), "entity_exact", -1) - value(clean.get(a.provider), "entity_exact", -1)
+      || value(a, "cer_mean", 9) - value(b, "cer_mean", 9));
+    const name = (row) => label(data, row.provider);
+    const describeRow = (row) => {
+      const parts = [];
+      if (scored) parts.push(`${percent(row.entity_exact)} of key fields right on ${phoneName.toLowerCase()}${finite(clean.get(row.provider)?.entity_exact) && phone !== "original" ? ` (${percent(clean.get(row.provider).entity_exact)} on clean audio)` : ""}`);
+      parts.push(`${percent(row.cer_mean)} character errors`);
+      return parts.join(", ");
+    };
+    const lines = [];
+    const best = ranked[0];
+    lines.push(["Recommended", `${name(best)}: ${describeRow(best)}.`]);
+    const second = ranked[1];
+    if (second && scored && value(best, "entity_exact", 0) - value(second, "entity_exact", 0) <= 0.1) {
+      lines.push(["Close second", `${name(second)}: ${describeRow(second)}.`]);
+    }
+    const accurate = [...rows].filter((row) => finite(row.cer_mean)).sort((a, b) => a.cer_mean - b.cer_mean)[0];
+    if (accurate) lines.push(["Most accurate text", `${name(accurate)}: ${percent(accurate.cer_mean)} character errors on ${phoneName.toLowerCase()}.`]);
+    // Fastest among the models that are nearly as good at the fields as the best one.
+    const good = rows.filter((row) => !scored || value(row, "entity_exact", 0) >= value(best, "entity_exact", 0) - 0.2);
+    const fastest = good.map((row) => clean.get(row.provider) || row).filter((row) => finite(row.commit_p50_ms))
+      .sort((a, b) => a.commit_p50_ms - b.commit_p50_ms)[0];
+    if (fastest) lines.push(["Fastest good model", `${name(fastest)}: final text ${seconds(fastest.commit_p50_ms)} after speech ends (median${fastest.variation === "original" ? ", clean audio" : ""}).`]);
+    // Only clear failures, so the list stays short enough to act on.
+    const avoid = rows.map((row) => {
+      const reasons = [];
+      if (scored && finite(row.entity_exact) && row.entity_exact < 0.3) reasons.push(`${percent(row.entity_exact)} key fields`);
+      if (finite(row.cer_mean) && row.cer_mean > 0.4) reasons.push(`${percent(row.cer_mean)} character errors`);
+      if (row.phantom_words_total >= 10) reasons.push(`${row.phantom_words_total} words made up on silence`);
+      return reasons.length ? `${name(row)} (${reasons.join(", ")})` : null;
+    }).filter(Boolean);
+    if (avoid.length) lines.push(["Avoid", `${avoid.join("; ")}.`]);
+    const skipped = data.skipped?.length ? ` Not tested: ${data.skipped.map((item) => item.label).join(", ")}.` : "";
+    const reliability = data.location === "cloud" ? `Cloud run, ${data.repeats} run${data.repeats === 1 ? "" : "s"} per recording.`
+      : `Local run with ${data.repeats} run${data.repeats === 1 ? "" : "s"} per recording: latency includes the home connection, so use a cloud run for speed decisions.`;
+    lines.push(["Based on", `${reliability}${scored ? "" : " Fields are not scored yet, so models are ranked by character errors."}${skipped}`, "note"]);
+    return lines;
+  }
+
+  function renderVerdict(data) {
+    const list = get("bench-verdict");
+    list.replaceChildren();
+    for (const [term, text, className] of verdict(data)) list.append(make("dt", term), make("dd", text, className));
+  }
+
   function renderSummary(data, variation) {
     const body = get("bench-rows");
     body.replaceChildren();
@@ -174,6 +232,7 @@
     get("intent-empty").textContent = `No ${languageNames[language]} benchmark results are loaded yet.`;
     if (!data) return;
     const variation = get("bench-variation").value;
+    renderVerdict(data);
     renderSummary(data, variation);
     renderDegradation(data);
     renderClips(data, variation);

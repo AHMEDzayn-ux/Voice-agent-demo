@@ -1428,6 +1428,12 @@ test("benchmarks tab shows published results by language and audio version", () 
   assert.match(nodes["bench-degradation"].children[0].textContent, /Deepgram Nova-3Phone line \+ office noise\+8\.0 pts−25\.0 pts\+0\.10 s/);
   assert.match(nodes["bench-clip-rows"].children[0].textContent, /CER 8\.0%.*0 words on silence/);
   assert.match(nodes["bench-skipped"].textContent, /Google Chirp 2/);
+  const verdict = nodes["bench-verdict"].children.map((item) => item.textContent);
+  assert.equal(verdict[0], "Recommended");
+  assert.match(verdict[1], /^Sarvam Saaras v4: 75\.0% of key fields right on phone line \+ office noise \(75\.0% on clean audio\)/);
+  assert.ok(verdict.includes("Avoid"));
+  assert.match(verdict[verdict.indexOf("Avoid") + 1], /Deepgram Nova-3 \(25\.0% key fields\)/);
+  assert.match(verdict.at(-1), /Local run with 1 run per recording.*Not tested: Google Chirp 2/);
   nodes["bench-lang-si"].callbacks.click();
   assert.equal(nodes["bench-lang-si"]["aria-pressed"], "true");
   assert.equal(nodes["bench-results"].hidden, true);
