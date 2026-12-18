@@ -320,6 +320,10 @@ tr :first-child { text-align: left; }
 .method-check-llm { border-color: #d0661d; background: #fdf3ea; }
 .method-check-llm h3 { background: #d0661d; }
 .method-heading { margin: 20px 0 4px; font-size: 1rem; font-weight: 600; }
+.callout { margin: 12px 0 8px; padding: 10px 14px; border: 1px solid #d0661d; border-left-width: 4px; border-radius: 6px; background: #fdf3ea; }
+.callout h3 { margin: 0 0 4px; font-size: 1rem; font-weight: 600; }
+.callout .method-notes { margin-top: 0; }
+.bench-hosting-note { margin: 0 0 8px; }
 .method-group th { background: var(--subtle); font-weight: 600; }
 .method-notes { margin: 6px 0 0; padding-left: 20px; color: var(--ink); font-size: .88rem; line-height: 1.55; }
 @media (max-width: 760px) {

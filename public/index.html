@@ -213,6 +213,7 @@
         </select></div>
       </div>
       <p id="bench-run-info" class="bench-run-info" role="status"></p>
+      <p class="section-note bench-hosting-note"><strong>Speed can improve with hosting.</strong> Cloud runs come from a server in Seoul (Korea Central), the nearest region we could use on our Azure student subscription: OpenAI and Gemini refuse Hong Kong, and Malaysia and Indonesia had no suitable server size. Our Azure Speech resource is in the UAE and Gladia uses its US endpoint. Hosting the agent in a region near the chosen provider, and using that provider's nearest endpoint, can cut network time further. Accuracy does not change with hosting. See Deployment.</p>
       <p class="section-note" id="intent-empty">No benchmark results are loaded.</p>
       <div id="bench-results" hidden>
         <section class="bench-verdict" aria-labelledby="bench-verdict-title">
@@ -461,6 +462,20 @@
     <section id="deployment" class="view" role="tabpanel" aria-labelledby="tab-deployment" tabindex="0" hidden>
       <div class="section-title"><h2>Deployment</h2><p>What to settle before choosing a model, and what hosting changes in the results.</p></div>
 
+      <section class="callout" aria-labelledby="before-deciding-title">
+        <h3 id="before-deciding-title">Before deciding</h3>
+      <ol class="method-notes">
+        <li><strong>Choose where the voice agent will be hosted</strong>, then run the cloud benchmark from that region. Use those speed numbers, not the ones from Seoul or an office connection.</li>
+        <li><strong>Data residency:</strong> call audio and customer details leave Sri Lanka with every provider. Ask compliance which countries and providers are acceptable for banking data.</li>
+        <li><strong>Region availability:</strong> check that every shortlisted provider accepts traffic from that region (OpenAI and Gemini refuse some regions, such as Hong Kong).</li>
+        <li><strong>Provider regions:</strong> where a provider offers a choice (Azure Speech region, Gladia EU or US), use the one nearest the agent.</li>
+        <li><strong>Scale and contract:</strong> concurrent stream limits, rate limits, uptime terms and pricing at our volume. Chariot has no public rate card.</li>
+        <li><strong>Untested models:</strong> Google Chirp 2 and Azure MAI-Transcribe are not in the results yet.</li>
+        <li><strong>Language detection:</strong> rerun Gemini and ElevenLabs v3 with the language left unset, and confirm their accuracy holds.</li>
+        <li><strong>Incomplete results:</strong> ElevenLabs, Chariot and Sarvam ran out of credits during the cloud run. Top them up to complete their results.</li>
+      </ol>
+      </section>
+
       <h3 class="method-heading">Where things run now</h3>
       <div class="table-scroll evidence-table" role="region" aria-label="Where things run now" tabindex="0">
         <table>
@@ -527,18 +542,6 @@
         <li>Built for voice agents: real-time partial and final text, 8 kHz phone audio, 88 languages. About $0.0064 per streamed minute, silence included.</li>
         <li>On Google Cloud it is offered in the US and EU multi-regions only, so call audio would be processed outside Sri Lanka and Asia. This needs compliance approval.</li>
       </ul>
-
-      <h3 class="method-heading">Before deciding</h3>
-      <ol class="method-notes">
-        <li><strong>Choose where the voice agent will be hosted</strong>, then run the cloud benchmark from that region. Use those speed numbers, not the ones from Seoul or an office connection.</li>
-        <li><strong>Data residency:</strong> call audio and customer details leave Sri Lanka with every provider. Ask compliance which countries and providers are acceptable for banking data.</li>
-        <li><strong>Region availability:</strong> check that every shortlisted provider accepts traffic from that region (OpenAI and Gemini refuse some regions, such as Hong Kong).</li>
-        <li><strong>Provider regions:</strong> where a provider offers a choice (Azure Speech region, Gladia EU or US), use the one nearest the agent.</li>
-        <li><strong>Scale and contract:</strong> concurrent stream limits, rate limits, uptime terms and pricing at our volume. Chariot has no public rate card.</li>
-        <li><strong>Untested models:</strong> Google Chirp 2 and Azure MAI-Transcribe are not in the results yet.</li>
-        <li><strong>Language detection:</strong> rerun Gemini and ElevenLabs v3 with the language left unset, and confirm their accuracy holds.</li>
-        <li><strong>Incomplete results:</strong> ElevenLabs, Chariot and Sarvam ran out of credits during the cloud run. Top them up to complete their results.</li>
-      </ol>
 
       <h3 class="method-heading">Running this site</h3>
       <p class="section-note">Deploy the web assets and API routes together. Configure speech provider keys in the server environment and use HTTPS or localhost for microphone access.</p>
