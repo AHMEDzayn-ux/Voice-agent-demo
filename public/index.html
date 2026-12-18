@@ -476,10 +476,11 @@
       </div>
 
       <h3 class="method-heading">What hosting changes</h3>
-      <p class="section-note"><strong>Accuracy</strong> (key fields, intent, CER) does not depend on where the agent runs. <strong>Speed</strong> does: every result travels from the provider to the agent. Connection time to each provider, best of 3, measured 17 December 2026:</p>
+      <p class="section-note"><strong>Accuracy</strong> (key fields, intent, CER) does not depend on where the agent runs. <strong>Speed</strong> does, but only by the network trip between the agent and the provider.</p>
+      <p class="section-note">The table below is that network trip alone: the time to reach the provider's server and get an answer back (one round trip), best of 3, measured 17 December 2026. No speech is processed. It is <strong>not</strong> the speed on the Benchmarks tab: there, "time to first text" (for example 0.68 s for Gemini) runs from when the caller starts speaking until the first words appear, which is mostly the model listening and recognizing. Gemini's 0.68 s is about 16 ms of network plus about 0.66 s of listening and processing. Hosting changes only the network part.</p>
       <div class="table-scroll evidence-table" role="region" aria-label="Connection time by location" tabindex="0">
         <table>
-          <thead><tr><th scope="col">Provider</th><th scope="col">From the benchmark server (Seoul)</th><th scope="col">From an office connection (Sri Lanka)</th></tr></thead>
+          <thead><tr><th scope="col">Provider</th><th scope="col">Network round trip from the benchmark server (Seoul)</th><th scope="col">Network round trip from an office connection (Sri Lanka)</th></tr></thead>
           <tbody>
             <tr><th scope="row">ElevenLabs</th><td>5 ms</td><td>71 ms</td></tr>
             <tr><th scope="row">Google Gemini</th><td>16 ms</td><td>110 ms</td></tr>
@@ -492,7 +493,7 @@
           </tbody>
         </table>
       </div>
-      <p class="section-note">A very short time can mean a nearby edge server, not the place where the model runs. Speed rankings measured from Seoul can differ from rankings measured where our agent will run.</p>
+      <p class="section-note">How to read it: from Sri Lanka, Deepgram's results would arrive about 0.2 s later than from Seoul (351 − 157 ms), while Gemini's would arrive about 0.1 s later. A very short time can mean a nearby edge server, not the place where the model runs, so the real difference can be larger. Speed rankings measured from Seoul can differ from rankings measured where our agent will run.</p>
 
       <h3 class="method-heading">Language detection (required)</h3>
       <p class="section-note">The agent will not know the caller's language in advance, so the model must detect Sinhala, Tamil or English by itself, including English words in the middle of a Sinhala or Tamil sentence. In the benchmark every model was told the language. From each provider's documentation, checked 18 December 2026:</p>
