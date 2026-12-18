@@ -40,7 +40,9 @@ function createJobs({ env = process.env } = {}) {
       // A dropped connection fails single attempts: retry them one stream at a time before scoring.
       if (/"error":"/.test(fs.readFileSync(path.join(dir, "attempts.jsonl"), "utf8"))) {
         job.step = "retrying failed attempts";
-        await step(["run", "--lang", language, "--parallel", "1", ...(mode === "quick" ? ["--repeats", "1", "--warmup", "0"] : []), "--resume", dir]);
+        // A failed retry must not lose the run: score what was recorded, failed attempts included.
+        await step(["run", "--lang", language, "--parallel", "1", ...(mode === "quick" ? ["--repeats", "1", "--warmup", "0"] : []), "--resume", dir])
+          .catch((error) => console.error(`Retry failed, scoring the attempts that were recorded: ${error.message}`));
       }
       job.step = "scoring fields";
       await step(["extract", dir]);

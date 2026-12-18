@@ -10,7 +10,7 @@ const { readWav } = require("./wav");
 const { variantFile, atRate, chooseRate } = require("./audio");
 const { attemptMetrics } = require("./metrics");
 const providers = require("./providers");
-const { readJsonLines, appendJsonLines: append } = require("./jsonl");
+const { readJsonLines, appendJsonLines: append, filterJsonLines } = require("./jsonl");
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -177,10 +177,7 @@ async function run({ config, env, root, options }) {
   if (options.resume) {
     const failed = new Set(readJsonLines(files.attempts).filter((row) => row.error).map((row) => `${row.attempt}|${row.provider}`));
     if (failed.size) {
-      for (const file of Object.values(files)) {
-        const kept = readJsonLines(file).filter((row) => !failed.has(`${row.attempt}|${row.provider}`));
-        fs.writeFileSync(file, kept.map((row) => JSON.stringify(row)).join("\n") + (kept.length ? "\n" : ""));
-      }
+      for (const file of Object.values(files)) await filterJsonLines(file, (row) => !failed.has(`${row.attempt}|${row.provider}`));
       console.log(`Resuming: retrying ${failed.size} failed attempts.`);
     }
   }

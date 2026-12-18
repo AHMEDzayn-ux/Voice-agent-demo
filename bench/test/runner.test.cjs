@@ -192,3 +192,15 @@ test("report scores CER again against the current reference, not the value saved
   assert.equal(attempts[1].cer, null);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("resume filtering keeps the other rows and reads the file one line at a time", async () => {
+  const fs = require("fs");
+  const os = require("os");
+  const path = require("path");
+  const { filterJsonLines, readJsonLines } = require("../src/jsonl");
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "bench-filter-")), "raw.jsonl");
+  fs.writeFileSync(file, [{ attempt: "a", provider: "x" }, { attempt: "b", provider: "x" }, { attempt: "a", provider: "y" }].map((row) => JSON.stringify(row)).join("\n") + "\n");
+  await filterJsonLines(file, (row) => !(row.attempt === "a" && row.provider === "x"));
+  assert.deepEqual(readJsonLines(file), [{ attempt: "b", provider: "x" }, { attempt: "a", provider: "y" }]);
+  fs.rmSync(path.dirname(file), { recursive: true, force: true });
+});
