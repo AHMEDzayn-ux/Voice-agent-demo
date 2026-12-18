@@ -1523,13 +1523,15 @@ test("benchmarks tab on the website keeps local and cloud runs apart and sends t
   });
   await new Promise(setImmediate);
   nodes["bench-lang-en"].callbacks.click();
-  // The local run stays the default view; the cloud run is offered next to it.
+  // The cloud run is the default view; the local run is offered next to it.
   assert.deepEqual(nodes["bench-source"].children.map((option) => option.value), ["local", "cloud"]);
   assert.equal(nodes["bench-source"].disabled, false);
+  assert.match(nodes["bench-run-info"].textContent, /Cloud run.*Singapore/);
+  nodes["bench-source"].value = "local";
+  nodes["bench-source"].callbacks.change();
   assert.match(nodes["bench-run-info"].textContent, /Local run/);
   nodes["bench-source"].value = "cloud";
   nodes["bench-source"].callbacks.change();
-  assert.match(nodes["bench-run-info"].textContent, /Cloud run.*Singapore/);
   // A language with only a local run shows it, whichever run is selected.
   nodes["bench-lang-ta"].callbacks.click();
   assert.deepEqual(nodes["bench-source"].children.map((option) => option.value), []);

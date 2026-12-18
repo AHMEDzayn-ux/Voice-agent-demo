@@ -16,7 +16,8 @@
   }
   for (const [code, data] of Object.entries(globalThis.BenchmarkResults || {})) if (data?.summary) keep(code, data);
   let language = "ta";
-  let source = "local";
+  // The cloud run is the reference (no home network in the latency); the local run stays in the Run list.
+  let source = "cloud";
 
   const make = (tag, text, className) => {
     const node = document.createElement(tag);
@@ -274,6 +275,9 @@
     }
     renderRanking();
     fillSources();
+    // Other tabs (the cost table's benchmark column) rank from the same results.
+    globalThis.BenchmarkShown = shown();
+    globalThis.dispatchEvent?.(new Event("benchmarks-updated"));
     const data = current();
     fillVariations(data);
     renderInfo(data);

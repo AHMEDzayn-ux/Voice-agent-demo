@@ -349,7 +349,7 @@ const costRanks = {
 };
 
 function fillCostRanks() {
-  const ranking = new Map(core.rankProviders(window.BenchmarkResults).map((entry) => [entry.id, entry]));
+  const ranking = new Map(core.rankProviders(window.BenchmarkShown || window.BenchmarkResults).map((entry) => [entry.id, entry]));
   for (const [row, ids] of Object.entries(costRanks)) {
     const ranked = ids.map((id) => ranking.get(id)).filter(Boolean);
     if (!ranked.length) continue;
@@ -533,4 +533,5 @@ if (core) {
 for (const id of Object.values(costFields)) el(id).addEventListener("input", updateCost);
 for (const id of ["hosting-count", "hosting-monthly", "hosting-setup"]) el(id).addEventListener("input", updateHostingCost);
 fillCostRanks();
+window.addEventListener?.("benchmarks-updated", fillCostRanks);
 updateCost();
