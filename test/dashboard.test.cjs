@@ -178,7 +178,8 @@ test("price calculator uses published units and captured cleanup usage", () => {
   assert.equal(result.scribeV3.toFixed(2), "36.67");
   assert.equal(result.sarvamInr.toFixed(2), "4900.00");
   assert.equal(result.openaiTranscribe.toFixed(2), "45.00");
-  assert.equal(result.gladiaEur.toFixed(2), "71.67");
+  // 166.67 h: the first 100 h at €0.43, the rest at €0.40.
+  assert.equal(result.gladiaEur.toFixed(2), "69.67");
   assert.equal(result.mai.toFixed(2), "90.00");
   assert.equal(result.chariot, null);
   assert.equal(result.openai.toFixed(2), "170.00");
@@ -190,13 +191,17 @@ test("price calculator uses published units and captured cleanup usage", () => {
   const partialChunk = core.estimateCosts({ ...usage, callMinutes: 3.05 });
   assert.ok(partialChunk.groq > result.groq);
   assert.equal(partialChunk.nova, result.nova);
+  // Per-second billing rounds each call up to the next second: 180.3 s is billed as 181 s.
+  const partSecond = core.estimateCosts({ ...usage, callerMinutes: 3.005 * 100, callMinutes: 3.005 });
+  assert.equal(partSecond.billed.nova.toFixed(4), (181 * 100 / 60).toFixed(4));
+  assert.equal(partSecond.billed.geminiTranscribe.toFixed(4), (180.32 * 100 / 60).toFixed(4));
   assert.equal(core.estimateCosts({ ...usage, callerMinutes: 10, callMinutes: 5 / 60 }).groqBilledMinutes, 40);
   assert.equal(core.estimateCosts({ ...usage, callerMinutes: 300 }).azureFree, true);
   assert.equal(core.estimateCosts({ ...usage, callMinutes: 0 }), null);
   const { nodes } = initDashboard();
   assert.equal(nodes["cost-nova"].textContent, "$48.00");
   assert.equal(nodes["cost-gemini-transcribe"].textContent, "$64.00");
-  assert.equal(nodes["cost-gladia"].textContent, "€71.67");
+  assert.equal(nodes["cost-gladia"].textContent, "€69.67");
   assert.equal(nodes["cost-sarvam"].textContent, "$53.14");
   assert.equal(nodes["cost-gemini"].textContent, "$104.00");
   assert.equal(nodes["cost-openai"].textContent, "$170.00");

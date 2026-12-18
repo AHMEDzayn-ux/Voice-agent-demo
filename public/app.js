@@ -363,14 +363,22 @@ function updateCost() {
   const estimates = core.estimateCosts(usage);
   const format = (amount) => Number.isFinite(amount) ? usd.format(amount) : "—";
   const count = new Intl.NumberFormat("en", { maximumFractionDigits: 0 });
-  el("audio-hours").textContent = estimates ? `${count.format(usage.callerMinutes / 60)} hours of caller audio per month` : "";
+  el("audio-hours").textContent = estimates
+    ? `${count.format(usage.callerMinutes / 60)} hours of audio in about ${count.format(usage.callerMinutes / usage.callMinutes)} calls per month`
+    : "";
   for (const [id, key] of [["gemini-transcribe", "geminiTranscribe"], ["scribe-v3", "scribeV3"], ["sarvam", "sarvam"], ["nova", "nova"],
     ["scribe-v2", "scribeV2"], ["azure", "azure"], ["openai-transcribe", "openaiTranscribe"], ["openai", "openai"], ["mai", "mai"],
     ["gemini-4", "gemini4"], ["groq", "groq"]]) {
     el(`cost-${id}`).textContent = format(estimates?.[key]);
   }
   el("cost-gladia").textContent = estimates ? eur.format(estimates.gladiaEur) : "—";
-  el("cost-sarvam-details").textContent = estimates ? `₹${count.format(estimates.sarvamInr)}` : "";
+  // Billed time under each provider's own rounding rule.
+  const hours = (minutes) => `${new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format(minutes / 60)} h billed`;
+  for (const [id, key] of [["gemini-transcribe", "geminiTranscribe"], ["scribe-v3", "scribe"], ["scribe-v2", "scribe"], ["nova", "nova"],
+    ["openai-transcribe", "openai"], ["openai", "openai"], ["gladia", "gladia"], ["mai", "mai"]]) {
+    el(`billed-${id}`).textContent = estimates ? hours(estimates.billed[key]) : "";
+  }
+  el("cost-sarvam-details").textContent = estimates ? `₹${count.format(estimates.sarvamInr)} + GST · ${hours(estimates.billed.sarvam)}` : "";
   el("cost-gemini").textContent = format(estimates ? estimates.geminiInput + estimates.geminiOutput : undefined);
   el("cost-gemini-details").textContent = estimates
     ? `${format(estimates.geminiInput)} caller audio + ${format(estimates.geminiOutput)} for ${count.format(estimates.replyMinutes)} reply min`

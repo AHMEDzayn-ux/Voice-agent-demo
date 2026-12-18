@@ -325,7 +325,7 @@
     };
   }
 
-  // Rate cards checked 17 December 2026. Per-minute values are USD unless the key says otherwise.
+  // Rate cards checked 18 December 2026. Per-minute values are USD unless the key says otherwise.
   const prices = Object.freeze({
     novaPerMinute: 0.0048,
     scribePerHour: 0.22,
@@ -349,6 +349,40 @@
     qwenOutputPerMillion: 4,
   });
 
+  // How each provider turns audio into a bill. Streaming models are billed on the audio sent, silence
+  // included, so a call is billed for its whole length. incrementSeconds is the rounding step of each
+  // session and minimumSeconds the least it is billed. Where a provider does not state its rounding,
+  // one second is assumed and the page says so.
+  const billing = Object.freeze({
+    geminiTranscribe: { incrementSeconds: 1 / 25, minimumSeconds: 0 }, // 25 audio tokens per second
+    scribe: { incrementSeconds: 1, minimumSeconds: 0 },
+    sarvam: { incrementSeconds: 1, minimumSeconds: 0 },
+    nova: { incrementSeconds: 1, minimumSeconds: 0 },
+    azure: { incrementSeconds: 1, minimumSeconds: 0 },
+    openai: { incrementSeconds: 1, minimumSeconds: 0 }, // rounding not stated
+    gladia: { incrementSeconds: 1, minimumSeconds: 0 }, // rounding not stated
+    mai: { incrementSeconds: 1, minimumSeconds: 0 },
+  });
+  // Gladia prepaid rates in EUR per hour by monthly hours, applied band by band.
+  const gladiaBands = Object.freeze([[100, 0.43], [500, 0.40], [2000, 0.37], [5000, 0.33], [10000, 0.30], [Infinity, 0.28]]);
+
+  function billedMinutes(callerMinutes, callMinutes, { incrementSeconds, minimumSeconds }) {
+    const seconds = callMinutes * 60;
+    const perCall = Math.max(minimumSeconds, Math.ceil(seconds / incrementSeconds - 1e-9) * incrementSeconds);
+    return (callerMinutes / callMinutes) * perCall / 60;
+  }
+
+  function gladiaEur(hours) {
+    let total = 0;
+    let previous = 0;
+    for (const [limit, rate] of gladiaBands) {
+      if (hours <= previous) break;
+      total += (Math.min(hours, limit) - previous) * rate;
+      previous = limit;
+    }
+    return total;
+  }
+
   function estimateCosts({ callerMinutes, callMinutes, replyMinutesPer100, cleanupsPerMinute }) {
     if (!(Number.isFinite(callMinutes) && callMinutes > 0) ||
         ![callerMinutes, replyMinutesPer100, cleanupsPerMinute]
@@ -359,23 +393,25 @@
     const groqBilledMinutes = groqChunks * prices.groqMinimumSeconds / 60;
     // Rounded mean input/output token counts from the 12 captured cleanup requests.
     const cleanupCost = (inputRate, outputRate) => requests * (214 * inputRate + 143 * outputRate) / 1000000;
-    const scribe = callerMinutes * prices.scribePerHour / 60;
+    const billed = Object.fromEntries(Object.entries(billing).map(([key, rule]) => [key, billedMinutes(callerMinutes, callMinutes, rule)]));
+    const scribe = billed.scribe * prices.scribePerHour / 60;
     const geminiInput = callerMinutes * prices.geminiAudioInputPerMinute;
     const geminiOutput = replyMinutes * prices.geminiAudioOutputPerMinute;
     return {
-      geminiTranscribe: callerMinutes * prices.geminiTranscribePerMinute,
+      billed: { ...billed, groq: groqBilledMinutes },
+      geminiTranscribe: billed.geminiTranscribe * prices.geminiTranscribePerMinute,
       chariot: null,
       scribeV3: scribe,
-      sarvam: callerMinutes * prices.sarvamInrPerMinute / prices.usdInr,
-      nova: callerMinutes * prices.novaPerMinute,
-      sarvamInr: callerMinutes * prices.sarvamInrPerMinute,
+      sarvam: billed.sarvam * prices.sarvamInrPerMinute / prices.usdInr,
+      nova: billed.nova * prices.novaPerMinute,
+      sarvamInr: billed.sarvam * prices.sarvamInrPerMinute,
       scribeV2: scribe,
-      azure: callerMinutes * prices.azurePerHour / 60,
+      azure: billed.azure * prices.azurePerHour / 60,
       azureFree: callerMinutes <= prices.azureFreeMinutes,
-      openaiTranscribe: callerMinutes * prices.openaiTranscribePerMinute,
-      openai: callerMinutes * prices.openaiPerMinute,
-      gladiaEur: callerMinutes * prices.gladiaEurPerHour / 60,
-      mai: callerMinutes * prices.maiPerHour / 60,
+      openaiTranscribe: billed.openai * prices.openaiTranscribePerMinute,
+      openai: billed.openai * prices.openaiPerMinute,
+      gladiaEur: gladiaEur(billed.gladia / 60),
+      mai: billed.mai * prices.maiPerHour / 60,
       gemini4: geminiInput + geminiOutput,
       geminiInput,
       geminiOutput,

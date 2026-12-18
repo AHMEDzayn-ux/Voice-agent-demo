@@ -211,10 +211,12 @@ tr :first-child { text-align: left; }
 .cost-inputs label { display: grid; gap: 3px; color: var(--muted); font-size: .85rem; }
 .cost-inputs input { width: 100%; padding: 5px 8px; }
 .cost-inputs small { color: var(--muted); font-size: .8rem; }
-.cost-inputs.cost-main-input { grid-template-columns: minmax(0, 16rem); gap: 3px; margin-top: 0; }
+.cost-inputs.cost-main-input { grid-template-columns: repeat(2, minmax(0, 18rem)); gap: 3px 16px; margin-top: 0; }
+.cost-main-input .section-note { grid-column: 1 / -1; }
 .cost-main-input .section-note { margin: 0; }
-.cost-table td:nth-child(2) { color: var(--muted); }
-.cost-table td:nth-child(3), .cost-table td:nth-child(4) { white-space: nowrap; }
+.cost-table td:nth-child(2), .cost-table td:nth-child(3) { color: var(--muted); min-width: 14rem; }
+.cost-table td:nth-child(4) { white-space: nowrap; }
+.cost-table td:nth-child(4) small { display: block; }
 .rank { display: inline-block; min-width: 1.6em; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 @media (max-width: 740px) {
@@ -256,6 +258,12 @@ tr :first-child { text-align: left; }
   .value-table tbody tr { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; }
   .value-table tbody td:nth-child(3) { grid-column: 2; grid-row: 1; text-align: right; }
   .value-table tbody :is(td:nth-child(2), td:nth-child(4), td:last-child) { grid-column: 1 / -1; }
+  /* The cost table has a billing column, so its estimate is the fourth cell. */
+  .cost-table tbody td:nth-child(3) { grid-column: 1 / -1; grid-row: auto; text-align: left; }
+  .cost-table tbody td:nth-child(4) { grid-column: 2; grid-row: 1; text-align: right; }
+  .cost-table tbody :is(td:nth-child(2), td:nth-child(3), td:nth-child(5), td:last-child) { grid-column: 1 / -1; }
+  .cost-table td:nth-child(2), .cost-table td:nth-child(3) { min-width: 0; }
+  .cost-inputs.cost-main-input { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Benchmarks tab */
