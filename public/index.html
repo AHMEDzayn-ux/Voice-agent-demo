@@ -28,6 +28,7 @@
           <button type="button" id="tab-method" role="tab" aria-selected="false" aria-controls="method" tabindex="-1">Method</button>
           <button type="button" id="tab-costs" role="tab" aria-selected="false" aria-controls="costs" tabindex="-1">Costs</button>
           <button type="button" id="tab-deployment" role="tab" aria-selected="false" aria-controls="deployment" tabindex="-1">Deployment</button>
+          <button type="button" id="tab-summary" role="tab" aria-selected="false" aria-controls="summary" tabindex="-1">Summary</button>
         </div>
         <a class="page-link" href="bank-agent.html">Banking agent</a>
       </div>
@@ -493,6 +494,39 @@
       </div>
       <p class="section-note">A very short time can mean a nearby edge server, not the place where the model runs. Speed rankings measured from Seoul can differ from rankings measured where our agent will run.</p>
 
+      <h3 class="method-heading">Language detection (required)</h3>
+      <p class="section-note">The agent will not know the caller's language in advance, so the model must detect Sinhala, Tamil or English by itself, including English words in the middle of a Sinhala or Tamil sentence. In the benchmark every model was told the language. From each provider's documentation, checked 18 December 2026:</p>
+      <div class="table-scroll evidence-table" role="region" aria-label="Language detection by model" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">Model</th><th scope="col">Language setting</th><th scope="col">Detects the language while streaming</th><th scope="col">Sinhala</th><th scope="col">Tamil</th><th scope="col">English mixed into a sentence</th><th scope="col">Fits</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Gemini Transcribe Live 1</th><td>Optional</td><td>Yes, and can switch during the call</td><td>Works in our tests (not in Google's published list)</td><td>Yes</td><td>Yes</td><td><strong>Yes</strong></td></tr>
+            <tr><th scope="row">ElevenLabs Scribe v3 Live</th><td>Optional; can be limited to Sinhala, Tamil and English</td><td>Yes, follows switches mid-sentence (multilingual mode, v3 only)</td><td>Yes</td><td>Yes</td><td>Yes</td><td><strong>Yes</strong></td></tr>
+            <tr><th scope="row">Gladia Solaria-1</th><td>List of languages</td><td>Yes, per word</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Supports it, but last for accuracy (10–12% of key details)</td></tr>
+            <tr><th scope="row">Sarvam Saaras v4, v3</th><td>Optional</td><td>Yes, one language for the session</td><td>No</td><td>Yes</td><td>Yes</td><td>No Sinhala</td></tr>
+            <tr><th scope="row">Chariot-1</th><td>Optional</td><td>Yes, fixed for the session</td><td>No</td><td>Yes</td><td>Yes</td><td>No Sinhala</td></tr>
+            <tr><th scope="row">Azure MAI-Transcribe-2</th><td>Optional</td><td>Yes</td><td>No</td><td>Yes</td><td>Not stated</td><td>No Sinhala</td></tr>
+            <tr><th scope="row">Deepgram Nova-3</th><td>Required</td><td>No; the mixed-language mode leaves out Sinhala</td><td>Only when set</td><td>Yes</td><td>Tamil only</td><td>No</td></tr>
+            <tr><th scope="row">Azure Speech</th><td>Required: one locale or up to 10 candidates</td><td>Between sentences only</td><td>Yes</td><td>Yes</td><td>No</td><td>No</td></tr>
+            <tr><th scope="row">OpenAI GPT Live / GPT Transcribe</th><td>List of expected languages</td><td>Not stated</td><td>No Sinhala code</td><td>Yes</td><td>Not stated</td><td>No</td></tr>
+            <tr><th scope="row">ElevenLabs Scribe v2</th><td>Optional</td><td>Yes, but no multilingual mode</td><td>Yes</td><td>Yes</td><td>No</td><td>No</td></tr>
+            <tr><th scope="row">Google Chirp 2</th><td>Required</td><td>Not in streaming</td><td>Yes</td><td>Yes</td><td>Not stated</td><td>No</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <ul class="method-notes">
+        <li><strong>Shortlist:</strong> Gemini Transcribe Live 1 and ElevenLabs Scribe v3 Live. On noisy phone audio (cloud run) Gemini got 98% of key details in Sinhala, 80% in Tamil and 100% in English; ElevenLabs v3 got 95% in Sinhala and 48% in Tamil (English not measured: credits ran out).</li>
+        <li><strong>Not yet measured:</strong> accuracy when the model detects the language itself. The next benchmark run should leave the language unset for the two shortlisted models.</li>
+        <li><strong>Sarvam and Chariot</strong> work only with language routing: an IVR menu or a language check sends Tamil and English calls to them and Sinhala calls elsewhere. They were not better than Gemini in Tamil or English, so routing adds a second vendor without a gain. Keep them as a fallback option.</li>
+      </ul>
+
+      <h3 class="method-heading">About Gemini Transcribe Live 1</h3>
+      <ul class="method-notes">
+        <li>Google's newest streaming transcription model (<code>gemini-transcribe-live-1</code>), released 10 December 2026. It replaces gemini-3.5-transcribe-live and is the version the benchmark used.</li>
+        <li>Built for voice agents: real-time partial and final text, 8 kHz phone audio, 88 languages. About $0.0064 per streamed minute, silence included.</li>
+        <li>On Google Cloud it is offered in the US and EU multi-regions only, so call audio would be processed outside Sri Lanka and Asia. This needs compliance approval.</li>
+      </ul>
+
       <h3 class="method-heading">Before deciding</h3>
       <ol class="method-notes">
         <li><strong>Choose where the voice agent will be hosted</strong>, then run the cloud benchmark from that region. Use those speed numbers, not the ones from Seoul or an office connection.</li>
@@ -501,11 +535,30 @@
         <li><strong>Provider regions:</strong> where a provider offers a choice (Azure Speech region, Gladia EU or US), use the one nearest the agent.</li>
         <li><strong>Scale and contract:</strong> concurrent stream limits, rate limits, uptime terms and pricing at our volume. Chariot has no public rate card.</li>
         <li><strong>Untested models:</strong> Google Chirp 2 and Azure MAI-Transcribe are not in the results yet.</li>
-        <li><strong>Confidence:</strong> the published results use one run per recording. Confirm the shortlist with a full run (5 repeats) on the cloud server.</li>
+        <li><strong>Language detection:</strong> rerun Gemini and ElevenLabs v3 with the language left unset, and confirm their accuracy holds.</li>
+        <li><strong>Incomplete results:</strong> ElevenLabs, Chariot and Sarvam ran out of credits during the cloud run. Top them up to complete their results.</li>
       </ol>
 
       <h3 class="method-heading">Running this site</h3>
       <p class="section-note">Deploy the web assets and API routes together. Configure speech provider keys in the server environment and use HTTPS or localhost for microphone access.</p>
+    </section>
+    <section id="summary" class="view" role="tabpanel" aria-labelledby="tab-summary" tabindex="0" hidden>
+      <div class="section-title"><h2>Summary</h2><p>Talking points, 18 December 2026. Details are on the Deployment tab.</p></div>
+      <h3 class="method-heading">What we found</h3>
+      <ul class="method-notes">
+        <li><strong>Gemini Transcribe Live 1 is first in all three languages</strong> on noisy phone audio: 98% of key details right in Sinhala, 80% in Tamil, 100% in English. Final text about 1 second after the caller stops. (Cloud run, 5 repeats.)</li>
+        <li><strong>The model must detect the language itself.</strong> Only Gemini and ElevenLabs Scribe v3 Live can take Sinhala, Tamil and English in one stream. ElevenLabs v3 is close in Sinhala (95%) but weak in Tamil (48%).</li>
+        <li><strong>Sarvam and Chariot have no Sinhala.</strong> They could serve Tamil and English only with call routing, and they were not better than Gemini there.</li>
+        <li><strong>Cost:</strong> Gemini is about $0.0064 per streamed minute, about $64 per 10,000 minutes. Silence on the line is billed too.</li>
+      </ul>
+      <h3 class="method-heading">Still to settle</h3>
+      <ul class="method-notes">
+        <li>Test Gemini and ElevenLabs v3 with automatic language detection (so far the language was given).</li>
+        <li>Top up ElevenLabs, Chariot and Sarvam credits to complete their results.</li>
+        <li>Choose where the agent will be hosted, and measure speed from there.</li>
+        <li>Data residency: Gemini on Google Cloud runs in the US or EU only. Needs compliance approval.</li>
+        <li>Not tested yet: Google Chirp 2 (needs the Speech-to-Text API enabled) and Azure MAI-Transcribe-2.</li>
+      </ul>
     </section>
   </main>
 </body>

@@ -274,7 +274,7 @@ function showResults() {
 }
 
 function setupViews() {
-  const tabs = ["live", "benchmark", "method", "costs", "deployment"];
+  const tabs = ["live", "benchmark", "method", "costs", "deployment", "summary"];
   const views = [...tabs, "cleanup"];
   const fromHash = () => {
     const name = window.location.hash.slice(1);
