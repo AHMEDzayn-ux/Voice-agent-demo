@@ -165,6 +165,8 @@ async function validate({ config, env, root }) {
   return { model: llm.model, fingerprint: llm.fingerprint, prompt_version: PROMPT_VERSION, results };
 }
 
+const EXTRACT_CONCURRENCY = 6;
+
 // Scores every non-warm-up attempt in a run. Identical transcripts are extracted once.
 async function extractRun({ config, env, root, dir }) {
   const dataDir = path.join(root, config.data);
@@ -172,14 +174,21 @@ async function extractRun({ config, env, root, dir }) {
   const llm = extractor(config, env);
   const cacheFile = path.join(dir, "extraction-cache.json");
   const cache = fs.existsSync(cacheFile) ? JSON.parse(fs.readFileSync(cacheFile, "utf8")) : {};
-  const rows = [];
-  for (const attempt of readJsonLines(path.join(dir, "attempts.jsonl"))) {
-    if (attempt.warmup || attempt.error) continue;
-    const key = `${llm.fingerprint}:${crypto.createHash("sha256").update(attempt.transcript || "").digest("hex")}`;
-    if (!cache[key]) {
-      cache[key] = await llm.extract(attempt.transcript || "");
+  const attempts = readJsonLines(path.join(dir, "attempts.jsonl")).filter((attempt) => !attempt.warmup && !attempt.error);
+  const keyOf = (attempt) => `${llm.fingerprint}:${crypto.createHash("sha256").update(attempt.transcript || "").digest("hex")}`;
+  // Each new transcript is extracted once, a few at a time: temperature 0 and one prompt, so the order does not matter.
+  const pending = [...new Map(attempts.filter((attempt) => !cache[keyOf(attempt)]).map((attempt) => [keyOf(attempt), attempt.transcript || ""])).entries()];
+  const workers = Array.from({ length: Math.min(EXTRACT_CONCURRENCY, pending.length) }, async () => {
+    while (pending.length) {
+      const [key, transcript] = pending.shift();
+      cache[key] = await llm.extract(transcript);
       fs.writeFileSync(cacheFile, JSON.stringify(cache));
     }
+  });
+  await Promise.all(workers);
+  const rows = [];
+  for (const attempt of attempts) {
+    const key = keyOf(attempt);
     rows.push({ attempt: attempt.attempt, provider: attempt.provider, clip: attempt.clip, variation: attempt.variation,
       model: llm.model, fingerprint: llm.fingerprint, prompt_version: PROMPT_VERSION, output: cache[key], ...score(config, labels[attempt.clip], cache[key]) });
   }
